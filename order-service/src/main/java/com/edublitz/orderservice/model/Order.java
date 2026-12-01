@@ -62,6 +62,7 @@ public class Order {
     private String shippingAddress;
 
     private String notes;
+    private Prescription prescription;
     private String rejectionReason;
 
     private String approvedByUserId;
@@ -107,6 +108,19 @@ public class Order {
         private BigDecimal gstRate;
         private BigDecimal lineTotal;
     }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class Prescription {
+    private String fileId;
+    private String fileName;
+    private String contentType;
+    private long fileSize;
+    private String uploadedByUserId;
+    private Instant uploadedAt;
+}
 
     @Data
     @Builder

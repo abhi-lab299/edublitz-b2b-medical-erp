@@ -56,7 +56,6 @@ public class OrderController {
     }
 
     @GetMapping("/number/{orderNumber}")
-    @Operation(summary = "Get order by order number")
     public ResponseEntity<Order> getByNumber(@PathVariable String orderNumber) {
         return ResponseEntity.ok(orderService.getOrderByNumber(orderNumber));
     }
@@ -145,6 +144,22 @@ public class OrderController {
         String token = extractToken(httpRequest);
         String userId = jwtService.extractUserId(token);
         return ResponseEntity.ok(orderService.cancelOrder(id, userId, token));
+    }
+
+    // Delete only the hospital's own pending order
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('HOSPITAL')")
+    @Operation(summary = "Delete my pending order (Hospital only)")
+    public ResponseEntity<Void> deletePendingOrder(
+            @PathVariable String id,
+            HttpServletRequest httpRequest
+    ) {
+        String token = extractToken(httpRequest);
+        String orgId = jwtService.extractOrgId(token);
+
+        orderService.deletePendingOrder(id, orgId);
+
+        return ResponseEntity.noContent().build();
     }
 
     private String extractToken(HttpServletRequest request) {

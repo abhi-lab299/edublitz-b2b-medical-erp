@@ -1,1 +1,20 @@
+# Java build files
 **/target/
+
+# Node dependencies
+**/node_modules/
+
+# Frontend build output
+**/dist/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+# IDE files
+.idea/
+.vscode/

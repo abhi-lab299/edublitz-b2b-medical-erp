@@ -116,6 +116,16 @@ export interface Order {
   totalAmount: number
   shippingAddress: string
   notes?: string
+
+prescription?: {
+  fileId: string
+  fileName: string
+  contentType: string
+  fileSize: number
+  uploadedByUserId: string
+  uploadedAt: string
+} | null
+
   rejectionReason?: string
   approvedAt?: string
   dispatchedAt?: string

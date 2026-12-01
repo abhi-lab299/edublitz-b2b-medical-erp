@@ -20,7 +20,6 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 @Slf4j
@@ -35,6 +34,7 @@ public class OrderService {
 
     public Order createOrder(CreateOrderRequest request, String userId, String userEmail,
                              String orgId, String orgName, String bearerToken) {
+
         List<Order.OrderItem> items = buildOrderItems(request.getItems(), bearerToken);
 
         BigDecimal subtotal = items.stream()
@@ -42,7 +42,9 @@ public class OrderService {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         BigDecimal gstAmount = items.stream()
-                .map(i -> i.getLineTotal().multiply(i.getGstRate()).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP))
+                .map(i -> i.getLineTotal()
+                        .multiply(i.getGstRate())
+                        .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         BigDecimal total = subtotal.add(gstAmount);
@@ -84,21 +86,41 @@ public class OrderService {
         return orderRepository.findByDistributorOrgId(distributorOrgId, pageable);
     }
 
+    // Permanently delete only the hospital's own pending order
+    public void deletePendingOrder(String id, String buyerOrgId) {
+        Order order = getOrder(id);
+
+        if (!order.getBuyerOrgId().equals(buyerOrgId)) {
+            throw new BadRequestException("You can only delete your own orders");
+        }
+
+        if (order.getStatus() != Order.OrderStatus.PENDING) {
+            throw new BadRequestException("Only pending orders can be deleted");
+        }
+
+        orderRepository.delete(order);
+
+        log.info("Pending order deleted: {}", order.getOrderNumber());
+    }
+
     public Order approveOrder(String id, String approvedByUserId, String bearerToken) {
         Order order = getOrder(id);
         validateTransition(order.getStatus(), Order.OrderStatus.APPROVED);
 
-        // Reserve stock for each item
         for (Order.OrderItem item : order.getItems()) {
-            boolean reserved = productServiceClient.reserveStock(item.getProductId(), item.getQuantity(), bearerToken);
+            boolean reserved = productServiceClient.reserveStock(
+                    item.getProductId(), item.getQuantity(), bearerToken);
+
             if (!reserved) {
-                throw new BadRequestException("Insufficient stock for product: " + item.getProductName());
+                throw new BadRequestException(
+                        "Insufficient stock for product: " + item.getProductName());
             }
         }
 
         order.setStatus(Order.OrderStatus.APPROVED);
         order.setApprovedByUserId(approvedByUserId);
         order.setApprovedAt(Instant.now());
+
         return orderRepository.save(order);
     }
 
@@ -108,6 +130,7 @@ public class OrderService {
 
         order.setStatus(Order.OrderStatus.REJECTED);
         order.setRejectionReason(reason);
+
         return orderRepository.save(order);
     }
 
@@ -120,7 +143,6 @@ public class OrderService {
         order.setDispatchedByUserId(dispatchedByUserId);
         order.setDispatchedAt(Instant.now());
 
-        // Generate invoice on dispatch
         order.setInvoice(generateInvoice(order));
 
         return orderRepository.save(order);
@@ -133,6 +155,7 @@ public class OrderService {
         order.setStatus(Order.OrderStatus.DELIVERED);
         order.setDeliveredAt(Instant.now());
         order.setDeliveryConfirmedBy(confirmedByUserId);
+
         return orderRepository.save(order);
     }
 
@@ -141,28 +164,37 @@ public class OrderService {
 
         if (order.getStatus() == Order.OrderStatus.DISPATCHED
                 || order.getStatus() == Order.OrderStatus.DELIVERED) {
-            throw new BadRequestException("Cannot cancel an order that has been dispatched or delivered");
+            throw new BadRequestException(
+                    "Cannot cancel an order that has been dispatched or delivered");
         }
 
-        // Release reserved stock if order was approved
         if (order.getStatus() == Order.OrderStatus.APPROVED
                 || order.getStatus() == Order.OrderStatus.PROCESSING) {
+
             order.getItems().forEach(item ->
-                    productServiceClient.releaseStock(item.getProductId(), item.getQuantity(), bearerToken));
+                    productServiceClient.releaseStock(
+                            item.getProductId(), item.getQuantity(), bearerToken));
         }
 
         order.setStatus(Order.OrderStatus.CANCELLED);
+
         return orderRepository.save(order);
     }
 
-    private List<Order.OrderItem> buildOrderItems(List<CreateOrderRequest.OrderItemRequest> requests,
-                                                   String bearerToken) {
+    private List<Order.OrderItem> buildOrderItems(
+            List<CreateOrderRequest.OrderItemRequest> requests,
+            String bearerToken) {
+
         List<Order.OrderItem> items = new ArrayList<>();
+
         for (CreateOrderRequest.OrderItemRequest req : requests) {
-            Map<String, Object> product = productServiceClient.getProduct(req.getProductId(), bearerToken);
+            Map<String, Object> product =
+                    productServiceClient.getProduct(req.getProductId(), bearerToken);
+
             BigDecimal unitPrice = productServiceClient.getWholesalePrice(product);
             Double gstRate = productServiceClient.getGstRate(product);
-            BigDecimal lineTotal = unitPrice.multiply(BigDecimal.valueOf(req.getQuantity()));
+            BigDecimal lineTotal =
+                    unitPrice.multiply(BigDecimal.valueOf(req.getQuantity()));
 
             items.add(Order.OrderItem.builder()
                     .productId(req.getProductId())
@@ -174,11 +206,14 @@ public class OrderService {
                     .lineTotal(lineTotal)
                     .build());
         }
+
         return items;
     }
 
     private Order.Invoice generateInvoice(Order order) {
-        String invoiceNum = "INV-" + order.getOrderNumber().replace("MED-ORD-", "");
+        String invoiceNum =
+                "INV-" + order.getOrderNumber().replace("MED-ORD-", "");
+
         return Order.Invoice.builder()
                 .invoiceNumber(invoiceNum)
                 .invoiceDate(Instant.now())
@@ -194,17 +229,25 @@ public class OrderService {
         String date = DateTimeFormatter.ofPattern("yyyyMMdd")
                 .withZone(ZoneOffset.UTC)
                 .format(Instant.now());
+
         return "MED-ORD-" + date + "-" + SEQUENCE.incrementAndGet();
     }
 
-    private void validateTransition(Order.OrderStatus current, Order.OrderStatus target) {
+    private void validateTransition(
+            Order.OrderStatus current,
+            Order.OrderStatus target) {
+
         boolean valid = switch (target) {
             case APPROVED -> current == Order.OrderStatus.PENDING;
             case REJECTED -> current == Order.OrderStatus.PENDING;
             case PROCESSING -> current == Order.OrderStatus.APPROVED;
-            case DISPATCHED -> current == Order.OrderStatus.APPROVED || current == Order.OrderStatus.PROCESSING;
+            case DISPATCHED ->
+                    current == Order.OrderStatus.APPROVED
+                            || current == Order.OrderStatus.PROCESSING;
             case DELIVERED -> current == Order.OrderStatus.DISPATCHED;
-            case CANCELLED -> current != Order.OrderStatus.DELIVERED && current != Order.OrderStatus.CANCELLED;
+            case CANCELLED ->
+                    current != Order.OrderStatus.DELIVERED
+                            && current != Order.OrderStatus.CANCELLED;
             default -> false;
         };
 

@@ -1,21 +1,37 @@
 package com.edublitz.productservice.service;
 
 import com.edublitz.productservice.dto.ProductRequest;
+import com.edublitz.productservice.dto.StockAllocation;
 import com.edublitz.productservice.dto.StockUpdateRequest;
 import com.edublitz.productservice.exception.BadRequestException;
 import com.edublitz.productservice.exception.ResourceNotFoundException;
 import com.edublitz.productservice.model.InventoryItem;
 import com.edublitz.productservice.model.Product;
+import com.edublitz.productservice.model.StockReservation;
 import com.edublitz.productservice.repository.InventoryRepository;
 import com.edublitz.productservice.repository.ProductRepository;
+import com.edublitz.productservice.repository.StockReservationRepository;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+
+import org.bson.Document;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.mongodb.core.FindAndModifyOptions;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.BasicQuery;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 @Slf4j
@@ -25,14 +41,24 @@ public class ProductService {
 
     private final ProductRepository productRepository;
     private final InventoryRepository inventoryRepository;
+    private final StockReservationRepository stockReservationRepository;
+    private final MongoTemplate mongoTemplate;
 
     @Value("${stock.low-threshold:10}")
     private int lowStockThreshold;
 
+    // --------------------------------------------------
+    // PRODUCT MANAGEMENT
+    // --------------------------------------------------
+
     public Product createProduct(ProductRequest request) {
+
         if (productRepository.existsBySku(request.getSku())) {
-            throw new BadRequestException("SKU already exists: " + request.getSku());
+            throw new BadRequestException(
+                    "SKU already exists: " + request.getSku()
+            );
         }
+
         Product product = Product.builder()
                 .sku(request.getSku())
                 .name(request.getName())
@@ -58,44 +84,107 @@ public class ProductService {
         return productRepository.save(product);
     }
 
-    public Page<Product> listProducts(String category, String distributorId, Pageable pageable) {
+    public Page<Product> listProducts(
+            String category,
+            String distributorId,
+            Pageable pageable
+    ) {
+
+        if (category != null && distributorId != null) {
+            Product.ProductCategory cat =
+                    Product.ProductCategory.valueOf(category.toUpperCase());
+
+            return productRepository
+                    .findByCategoryAndDistributorIdAndActiveTrue(
+                            cat, distributorId, pageable
+                    );
+        }
+
         if (category != null) {
-            Product.ProductCategory cat = Product.ProductCategory.valueOf(category.toUpperCase());
-            return productRepository.findByCategoryAndActiveTrue(cat, pageable);
+            Product.ProductCategory cat =
+                    Product.ProductCategory.valueOf(category.toUpperCase());
+
+            return productRepository.findByCategoryAndActiveTrue(
+                    cat, pageable
+            );
         }
+
         if (distributorId != null) {
-            return productRepository.findByDistributorIdAndActiveTrue(distributorId, pageable);
+            return productRepository.findByDistributorIdAndActiveTrue(
+                    distributorId, pageable
+            );
         }
+
         return productRepository.findByActiveTrue(pageable);
     }
 
     public Product getProductById(String id) {
+
         return productRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Product not found: " + id));
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Product not found: " + id
+                        )
+                );
     }
 
     public Product getProductBySku(String sku) {
+
         return productRepository.findBySku(sku)
-                .orElseThrow(() -> new ResourceNotFoundException("Product not found with SKU: " + sku));
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Product not found with SKU: " + sku
+                        )
+                );
     }
 
-    public Page<Product> searchProducts(String query, Pageable pageable) {
+    public Page<Product> searchProducts(
+            String query,
+            Pageable pageable
+    ) {
         return productRepository.searchByName(query, pageable);
     }
 
+    // --------------------------------------------------
+    // INVENTORY MANAGEMENT
+    // --------------------------------------------------
+
     public InventoryItem addStock(StockUpdateRequest request) {
-        // Ensure the product exists
+
         Product product = getProductById(request.getProductId());
+
+        if (request.getQuantity() <= 0) {
+            throw new BadRequestException(
+                    "Stock quantity must be greater than zero"
+            );
+        }
+
+        if (request.getExpiryDate() != null
+                && request.getExpiryDate().isBefore(LocalDate.now())) {
+            throw new BadRequestException(
+                    "Cannot add an already expired batch"
+            );
+        }
 
         return inventoryRepository
                 .findByProductIdAndWarehouseIdAndBatchNumber(
-                        request.getProductId(), request.getWarehouseId(), request.getBatchNumber())
+                        request.getProductId(),
+                        request.getWarehouseId(),
+                        request.getBatchNumber()
+                )
                 .map(existing -> {
-                    existing.setQuantityAvailable(existing.getQuantityAvailable() + request.getQuantity());
+
+                    existing.setQuantityAvailable(
+                            existing.getQuantityAvailable()
+                                    + request.getQuantity()
+                    );
+
                     existing.setStatus(computeStatus(existing));
+
                     return inventoryRepository.save(existing);
                 })
                 .orElseGet(() -> {
+
                     InventoryItem item = InventoryItem.builder()
                             .productId(request.getProductId())
                             .productSku(product.getSku())
@@ -111,62 +200,402 @@ public class ProductService {
                             .distributorId(request.getDistributorId())
                             .status(InventoryItem.StockStatus.IN_STOCK)
                             .build();
+
                     return inventoryRepository.save(item);
                 });
     }
 
     public List<InventoryItem> getInventoryForProduct(String productId) {
+
         return inventoryRepository.findByProductId(productId);
     }
 
     public List<InventoryItem> getLowStockItems() {
+
         return inventoryRepository.findLowStockItems();
     }
 
     public List<InventoryItem> getExpiringItems(int daysAhead) {
+
+        if (daysAhead < 0) {
+            throw new BadRequestException(
+                    "Days ahead cannot be negative"
+            );
+        }
+
         LocalDate cutoff = LocalDate.now().plusDays(daysAhead);
+
         return inventoryRepository.findExpiringBefore(cutoff);
     }
 
-    /**
-     * Reserve stock for an order. Called by order-service via API.
-     * Returns false if insufficient stock is available.
-     */
-    public boolean reserveStock(String productId, String warehouseId, int quantity) {
-        List<InventoryItem> items = inventoryRepository.findByProductId(productId);
-        for (InventoryItem item : items) {
-            if ((warehouseId == null || item.getWarehouseId().equals(warehouseId))
-                    && item.getQuantityOnHand() >= quantity) {
-                item.setQuantityReserved(item.getQuantityReserved() + quantity);
-                item.setStatus(computeStatus(item));
-                inventoryRepository.save(item);
-                return true;
-            }
+    // --------------------------------------------------
+    // FEFO STOCK RESERVATION WITH IDEMPOTENCY
+    // --------------------------------------------------
+
+    @Transactional
+    public List<StockAllocation> reserveStockWithAllocations(
+            String reservationId,
+            String productId,
+            String warehouseId,
+            int quantity
+    ) {
+
+        if (reservationId == null || reservationId.isBlank()) {
+            throw new BadRequestException(
+                    "Reservation ID is required"
+            );
         }
-        return false;
+
+        if (productId == null || productId.isBlank()) {
+            throw new BadRequestException(
+                    "Product ID is required"
+            );
+        }
+
+        if (quantity <= 0) {
+            throw new BadRequestException(
+                    "Reservation quantity must be greater than zero"
+            );
+        }
+
+        // Check whether this reservation already exists.
+        StockReservation existing =
+                stockReservationRepository
+                        .findByReservationId(reservationId)
+                        .orElse(null);
+
+        if (existing != null) {
+
+            boolean sameRequest =
+                    productId.equals(existing.getProductId())
+                    && quantity == existing.getRequestedQuantity()
+                    && normalizeWarehouse(warehouseId).equals(
+                            normalizeWarehouse(existing.getWarehouseId())
+                    );
+
+            if (!sameRequest) {
+                throw new BadRequestException(
+                        "Reservation ID already exists with different details"
+                );
+            }
+
+            if (existing.getStatus()
+                    == StockReservation.ReservationStatus.RELEASED) {
+
+                throw new BadRequestException(
+                        "This reservation has already been released"
+                );
+            }
+
+            log.info(
+                    "Returning existing reservation: {}",
+                    reservationId
+            );
+
+            return existing.getAllocations();
+        }
+
+        LocalDate today = LocalDate.now();
+
+        List<InventoryItem> batches;
+
+        if (warehouseId == null || warehouseId.isBlank()) {
+
+            batches = inventoryRepository.findEligibleBatches(
+                    productId,
+                    today
+            );
+
+        } else {
+
+            batches = inventoryRepository.findEligibleBatchesByWarehouse(
+                    productId,
+                    warehouseId,
+                    today
+            );
+        }
+
+        // FEFO: First Expiry, First Out.
+        batches.sort(
+                Comparator.comparing(
+                        InventoryItem::getExpiryDate,
+                        Comparator.nullsLast(Comparator.naturalOrder())
+                )
+        );
+
+        List<StockAllocation> allocations = new ArrayList<>();
+
+        int remaining = quantity;
+
+        for (InventoryItem batch : batches) {
+
+            if (remaining <= 0) {
+                break;
+            }
+
+            int available = batch.getQuantityOnHand();
+
+            if (available <= 0) {
+                continue;
+            }
+
+            int reserveQuantity = Math.min(
+                    available,
+                    remaining
+            );
+
+            InventoryItem updated = reserveBatchAtomically(
+                    batch,
+                    reserveQuantity,
+                    today
+            );
+
+            if (updated == null) {
+                continue;
+            }
+
+            allocations.add(
+                    StockAllocation.builder()
+                            .reservationId(reservationId)
+                            .inventoryItemId(updated.getId())
+                            .batchNumber(updated.getBatchNumber())
+                            .warehouseId(updated.getWarehouseId())
+                            .quantity(reserveQuantity)
+                            .build()
+            );
+
+            remaining -= reserveQuantity;
+        }
+
+        // Throwing inside the transaction rolls back all earlier
+        // inventory increments.
+        if (remaining > 0) {
+
+            throw new BadRequestException(
+                    "Insufficient available stock for product: "
+                            + productId
+            );
+        }
+
+        StockReservation reservation = StockReservation.builder()
+                .reservationId(reservationId)
+                .productId(productId)
+                .warehouseId(warehouseId)
+                .requestedQuantity(quantity)
+                .allocations(allocations)
+                .status(StockReservation.ReservationStatus.ACTIVE)
+                .createdAt(Instant.now())
+                .build();
+
+        stockReservationRepository.save(reservation);
+
+        log.info(
+                "Stock reserved successfully. Reservation ID: {}, Product: {}, Quantity: {}",
+                reservationId,
+                productId,
+                quantity
+        );
+
+        return allocations;
     }
 
-    /**
-     * Release a previously reserved quantity (e.g., order cancelled).
-     */
-    public void releaseReservation(String productId, int quantity) {
-        inventoryRepository.findByProductId(productId).stream()
-                .filter(i -> i.getQuantityReserved() >= quantity)
-                .findFirst()
-                .ifPresent(item -> {
-                    item.setQuantityReserved(Math.max(0, item.getQuantityReserved() - quantity));
-                    item.setStatus(computeStatus(item));
-                    inventoryRepository.save(item);
-                });
+    // --------------------------------------------------
+    // ATOMIC INVENTORY UPDATE
+    // --------------------------------------------------
+
+    private InventoryItem reserveBatchAtomically(
+            InventoryItem batch,
+            int quantity,
+            LocalDate today
+    ) {
+
+        Document queryDocument = new Document()
+                .append("_id", batch.getId())
+                .append("productId", batch.getProductId())
+                .append("status", new Document(
+                        "$nin",
+                        List.of("EXPIRED", "QUARANTINED")
+                ))
+                .append("$or", List.of(
+                        new Document("expiryDate", null),
+                        new Document(
+                                "expiryDate",
+                                new Document("$gte", today)
+                        )
+                ))
+                .append("$expr", new Document(
+                        "$gte",
+                        List.of(
+                                new Document(
+                                        "$subtract",
+                                        List.of(
+                                                "$quantityAvailable",
+                                                "$quantityReserved"
+                                        )
+                                ),
+                                quantity
+                        )
+                ));
+
+        Query query = new BasicQuery(queryDocument);
+
+        Update update = new Update()
+                .inc("quantityReserved", quantity);
+
+        InventoryItem updated = mongoTemplate.findAndModify(
+                query,
+                update,
+                FindAndModifyOptions.options().returnNew(true),
+                InventoryItem.class
+        );
+
+        if (updated != null) {
+            updateInventoryStatus(updated);
+        }
+
+        return updated;
     }
 
-    private InventoryItem.StockStatus computeStatus(InventoryItem item) {
-        if (item.getExpiryDate() != null && item.getExpiryDate().isBefore(LocalDate.now())) {
+    // --------------------------------------------------
+    // RELEASE STOCK USING RESERVATION ID
+    // --------------------------------------------------
+
+    @Transactional
+    public void releaseReservation(String reservationId) {
+
+        if (reservationId == null || reservationId.isBlank()) {
+            throw new BadRequestException(
+                    "Reservation ID is required"
+            );
+        }
+
+        StockReservation reservation =
+                stockReservationRepository
+                        .findByReservationId(reservationId)
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException(
+                                        "Reservation not found: " + reservationId
+                                )
+                        );
+
+        // Idempotent release: never decrement twice.
+        if (reservation.getStatus()
+                == StockReservation.ReservationStatus.RELEASED) {
+
+            log.info(
+                    "Reservation already released: {}",
+                    reservationId
+            );
+
+            return;
+        }
+
+        for (StockAllocation allocation : reservation.getAllocations()) {
+
+            if (allocation.getInventoryItemId() == null
+                    || allocation.getQuantity() <= 0) {
+
+                throw new IllegalStateException(
+                        "Invalid allocation in reservation: "
+                                + reservationId
+                );
+            }
+
+            Query query = Query.query(
+                    Criteria.where("_id")
+                            .is(allocation.getInventoryItemId())
+                            .and("quantityReserved")
+                            .gte(allocation.getQuantity())
+            );
+
+            Update update = new Update()
+                    .inc(
+                            "quantityReserved",
+                            -allocation.getQuantity()
+                    );
+
+            InventoryItem updated = mongoTemplate.findAndModify(
+                    query,
+                    update,
+                    FindAndModifyOptions.options().returnNew(true),
+                    InventoryItem.class
+            );
+
+            if (updated == null) {
+                throw new IllegalStateException(
+                        "Unable to release inventory item: "
+                                + allocation.getInventoryItemId()
+                );
+            }
+
+            updateInventoryStatus(updated);
+        }
+
+        reservation.setStatus(
+                StockReservation.ReservationStatus.RELEASED
+        );
+
+        reservation.setReleasedAt(Instant.now());
+
+        stockReservationRepository.save(reservation);
+
+        log.info(
+                "Stock reservation released successfully: {}",
+                reservationId
+        );
+    }
+
+    // --------------------------------------------------
+    // UPDATE INVENTORY STATUS WITHOUT STALE SAVE
+    // --------------------------------------------------
+
+    private void updateInventoryStatus(InventoryItem item) {
+
+        Query query = Query.query(
+                Criteria.where("_id").is(item.getId())
+        );
+
+        Update update = new Update()
+                .set("status", computeStatus(item));
+
+        mongoTemplate.updateFirst(
+                query,
+                update,
+                InventoryItem.class
+        );
+    }
+
+    // --------------------------------------------------
+    // STOCK STATUS
+    // --------------------------------------------------
+
+    private InventoryItem.StockStatus computeStatus(
+            InventoryItem item
+    ) {
+
+        if (item.getExpiryDate() != null
+                && item.getExpiryDate().isBefore(LocalDate.now())) {
+
             return InventoryItem.StockStatus.EXPIRED;
         }
+
         int onHand = item.getQuantityOnHand();
-        if (onHand <= 0) return InventoryItem.StockStatus.OUT_OF_STOCK;
-        if (onHand <= lowStockThreshold) return InventoryItem.StockStatus.LOW_STOCK;
+
+        if (onHand <= 0) {
+            return InventoryItem.StockStatus.OUT_OF_STOCK;
+        }
+
+        if (onHand <= lowStockThreshold) {
+            return InventoryItem.StockStatus.LOW_STOCK;
+        }
+
         return InventoryItem.StockStatus.IN_STOCK;
+    }
+
+    private String normalizeWarehouse(String warehouseId) {
+
+        return warehouseId == null || warehouseId.isBlank()
+                ? ""
+                : warehouseId.trim();
     }
 }

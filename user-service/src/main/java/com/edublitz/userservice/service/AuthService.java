@@ -20,6 +20,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.util.Locale;
 
 @Slf4j
 @Service
@@ -38,19 +39,36 @@ public class AuthService {
     private long jwtExpiration;
 
     public AuthResponse register(RegisterRequest request, String ipAddress) {
-        if (userRepository.existsByEmail(request.getEmail())) {
-            throw new BadRequestException("Email already registered: " + request.getEmail());
+
+        // Admin accounts can only be created through secure bootstrap.
+        if (request.getRole() == null || request.getRole() == User.Role.ADMIN) {
+            throw new BadRequestException(
+                    "Admin accounts can only be created through secure bootstrap."
+            );
         }
 
-        Organization org = organizationRepository.findById(request.getOrganizationId())
-                .orElseThrow(() -> new ResourceNotFoundException("Organization not found: " + request.getOrganizationId()));
+        String normalizedEmail = request.getEmail()
+                .trim()
+                .toLowerCase(Locale.ROOT);
+
+        if (userRepository.existsByEmail(normalizedEmail)) {
+            throw new BadRequestException(
+                    "Email already registered: " + normalizedEmail
+            );
+        }
+
+        Organization org = organizationRepository.findById(
+                request.getOrganizationId()
+        ).orElseThrow(() -> new ResourceNotFoundException(
+                "Organization not found: " + request.getOrganizationId()
+        ));
 
         if (!org.isActive()) {
             throw new BadRequestException("Organization is not active");
         }
 
         User user = User.builder()
-                .email(request.getEmail())
+                .email(normalizedEmail)
                 .password(passwordEncoder.encode(request.getPassword()))
                 .firstName(request.getFirstName())
                 .lastName(request.getLastName())
@@ -61,15 +79,34 @@ public class AuthService {
                 .build();
 
         User savedUser = userRepository.save(user);
-        log.info("New user registered: {} with role {}", savedUser.getEmail(), savedUser.getRole());
 
-        auditService.log(savedUser.getId(), savedUser.getEmail(), savedUser.getRole().name(),
-                "REGISTER", "USER", savedUser.getId(), "User registered", ipAddress, true);
+        log.info("New user registered: {} with role {}",
+                savedUser.getEmail(), savedUser.getRole());
 
-        UserDetails userDetails = userDetailsService.loadUserByUsername(savedUser.getEmail());
-        String accessToken = jwtService.generateToken(userDetails, savedUser.getId(),
-                savedUser.getRole().name(), savedUser.getOrganizationId());
-        String refreshToken = jwtService.generateRefreshToken(userDetails);
+        auditService.log(
+                savedUser.getId(),
+                savedUser.getEmail(),
+                savedUser.getRole().name(),
+                "REGISTER",
+                "USER",
+                savedUser.getId(),
+                "User registered",
+                ipAddress,
+                true
+        );
+
+        UserDetails userDetails =
+                userDetailsService.loadUserByUsername(savedUser.getEmail());
+
+        String accessToken = jwtService.generateToken(
+                userDetails,
+                savedUser.getId(),
+                savedUser.getRole().name(),
+                savedUser.getOrganizationId()
+        );
+
+        String refreshToken =
+                jwtService.generateRefreshToken(userDetails);
 
         savedUser.setRefreshToken(passwordEncoder.encode(refreshToken));
         userRepository.save(savedUser);
@@ -78,40 +115,86 @@ public class AuthService {
     }
 
     public AuthResponse login(AuthRequest request, String ipAddress) {
+
+        String normalizedEmail = request.getEmail()
+                .trim()
+                .toLowerCase(Locale.ROOT);
+
         try {
             authenticationManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(request.getEmail(), request.getPassword())
+                    new UsernamePasswordAuthenticationToken(
+                            normalizedEmail,
+                            request.getPassword()
+                    )
             );
+
         } catch (BadCredentialsException e) {
-            User user = userRepository.findByEmail(request.getEmail()).orElse(null);
+
+            User user = userRepository.findByEmail(normalizedEmail)
+                    .orElse(null);
+
             if (user != null) {
-                auditService.log(user.getId(), user.getEmail(), user.getRole().name(),
-                        "LOGIN_FAILED", "USER", user.getId(), "Bad credentials", ipAddress, false);
+                auditService.log(
+                        user.getId(),
+                        user.getEmail(),
+                        user.getRole().name(),
+                        "LOGIN_FAILED",
+                        "USER",
+                        user.getId(),
+                        "Bad credentials",
+                        ipAddress,
+                        false
+                );
             }
+
             throw new BadCredentialsException("Invalid email or password");
         }
 
-        User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        User user = userRepository.findByEmail(normalizedEmail)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("User not found")
+                );
 
         user.setLastLoginAt(Instant.now());
         userRepository.save(user);
 
-        UserDetails userDetails = userDetailsService.loadUserByUsername(user.getEmail());
-        String accessToken = jwtService.generateToken(userDetails, user.getId(),
-                user.getRole().name(), user.getOrganizationId());
-        String refreshToken = jwtService.generateRefreshToken(userDetails);
+        UserDetails userDetails =
+                userDetailsService.loadUserByUsername(user.getEmail());
+
+        String accessToken = jwtService.generateToken(
+                userDetails,
+                user.getId(),
+                user.getRole().name(),
+                user.getOrganizationId()
+        );
+
+        String refreshToken =
+                jwtService.generateRefreshToken(userDetails);
 
         user.setRefreshToken(passwordEncoder.encode(refreshToken));
         userRepository.save(user);
 
-        auditService.log(user.getId(), user.getEmail(), user.getRole().name(),
-                "LOGIN", "USER", user.getId(), "Successful login", ipAddress, true);
+        auditService.log(
+                user.getId(),
+                user.getEmail(),
+                user.getRole().name(),
+                "LOGIN",
+                "USER",
+                user.getId(),
+                "Successful login",
+                ipAddress,
+                true
+        );
 
         return buildAuthResponse(accessToken, refreshToken, user);
     }
 
-    private AuthResponse buildAuthResponse(String accessToken, String refreshToken, User user) {
+    private AuthResponse buildAuthResponse(
+            String accessToken,
+            String refreshToken,
+            User user
+    ) {
+
         UserResponse userResponse = UserResponse.builder()
                 .id(user.getId())
                 .email(user.getEmail())

@@ -9,14 +9,14 @@ spring:
   data:
     mongodb:
       uri: ${MONGODB_URI:mongodb://localhost:27017/users_db}
-      database: users_db
+      database: ${MONGODB_DATABASE:users_db}
   jackson:
     default-property-inclusion: non_null
     serialization:
       write-dates-as-timestamps: false
 
 jwt:
-  secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+  secret: ${JWT_SECRET}
   expiration: ${JWT_EXPIRATION:86400000}   # 24 hours in ms
   refresh-expiration: ${JWT_REFRESH_EXPIRATION:604800000}  # 7 days
 

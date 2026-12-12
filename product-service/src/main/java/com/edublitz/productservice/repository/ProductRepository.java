@@ -13,18 +13,41 @@ import java.util.Optional;
 @Repository
 public interface ProductRepository extends MongoRepository<Product, String> {
 
+    // Find product by SKU
     Optional<Product> findBySku(String sku);
 
+    // Check whether SKU already exists
     boolean existsBySku(String sku);
 
-    Page<Product> findByCategoryAndActiveTrue(Product.ProductCategory category, Pageable pageable);
+    // Find active products by category
+    Page<Product> findByCategoryAndActiveTrue(
+            Product.ProductCategory category,
+            Pageable pageable
+    );
 
-    Page<Product> findByDistributorIdAndActiveTrue(String distributorId, Pageable pageable);
+    // Find active products by distributor
+    Page<Product> findByDistributorIdAndActiveTrue(
+            String distributorId,
+            Pageable pageable
+    );
 
+    // Find active products by category and distributor
+    Page<Product> findByCategoryAndDistributorIdAndActiveTrue(
+            Product.ProductCategory category,
+            String distributorId,
+            Pageable pageable
+    );
+
+    // Find all active products
     Page<Product> findByActiveTrue(Pageable pageable);
 
+    // Search active products by name
     @Query("{ 'name': { $regex: ?0, $options: 'i' }, 'active': true }")
-    Page<Product> searchByName(String namePattern, Pageable pageable);
+    Page<Product> searchByName(
+            String namePattern,
+            Pageable pageable
+    );
 
+    // Find all products belonging to a distributor
     List<Product> findByDistributorId(String distributorId);
 }

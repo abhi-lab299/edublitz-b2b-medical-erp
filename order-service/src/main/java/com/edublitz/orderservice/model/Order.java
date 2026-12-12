@@ -15,16 +15,6 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
-/**
- * Core order document — represents a B2B purchase order from a hospital to a distributor.
- *
- * MongoDB Collection: orders
- * Indexes:
- *   - orderNumber (unique)
- *   - buyerOrgId + status (compound — dashboard queries)
- *   - distributorOrgId + status (compound — distributor operations)
- *   - createdAt (for time-range reporting)
- */
 @Data
 @Builder
 @NoArgsConstructor
@@ -38,10 +28,10 @@ public class Order {
     private String id;
 
     @Indexed(unique = true)
-    private String orderNumber;     // Auto-generated: MED-ORD-YYYYMMDD-XXXXX
+    private String orderNumber;
 
     @Indexed
-    private String buyerOrgId;      // Hospital placing the order
+    private String buyerOrgId;
     private String buyerOrgName;
 
     @Indexed
@@ -85,14 +75,14 @@ public class Order {
     private Instant updatedAt;
 
     public enum OrderStatus {
-        DRAFT,          // Created but not submitted
-        PENDING,        // Submitted, awaiting distributor approval
-        APPROVED,       // Distributor approved
-        REJECTED,       // Distributor rejected
-        PROCESSING,     // Stock reserved, being packed
-        DISPATCHED,     // Shipped
-        DELIVERED,      // Confirmed received
-        CANCELLED       // Cancelled by hospital
+        DRAFT,
+        PENDING,
+        APPROVED,
+        REJECTED,
+        PROCESSING,
+        DISPATCHED,
+        DELIVERED,
+        CANCELLED
     }
 
     @Data
@@ -100,13 +90,39 @@ public class Order {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class OrderItem {
+
         private String productId;
         private String productSku;
         private String productName;
+
         private int quantity;
+
         private BigDecimal unitPrice;
         private BigDecimal gstRate;
         private BigDecimal lineTotal;
+
+        // Stable ID created when the order item is created.
+        private String reservationId;
+
+        // Exact inventory batches reserved for this order item.
+        private List<StockAllocation> stockAllocations;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class StockAllocation {
+
+        private String reservationId;
+
+        private String inventoryItemId;
+
+        private String batchNumber;
+
+        private String warehouseId;
+
+        private int quantity;
     }
 
     @Data
@@ -114,25 +130,27 @@ public class Order {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class Prescription {
-    private String fileId;
-    private String fileName;
-    private String contentType;
-    private long fileSize;
-    private String uploadedByUserId;
-    private Instant uploadedAt;
-}
+
+        private String fileId;
+        private String fileName;
+        private String contentType;
+        private long fileSize;
+        private String uploadedByUserId;
+        private Instant uploadedAt;
+    }
 
     @Data
     @Builder
     @NoArgsConstructor
     @AllArgsConstructor
     public static class Invoice {
+
         private String invoiceNumber;
         private Instant invoiceDate;
         private BigDecimal subtotal;
         private BigDecimal gstAmount;
         private BigDecimal totalAmount;
         private String paymentTerms;
-        private String paymentStatus;   // PENDING, PAID (simulated — no gateway)
+        private String paymentStatus;
     }
 }

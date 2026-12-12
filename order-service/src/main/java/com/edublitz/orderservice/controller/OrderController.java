@@ -25,16 +25,23 @@ import java.util.Map;
 @RestController
 @RequestMapping("/orders")
 @RequiredArgsConstructor
-@Tag(name = "Orders", description = "Order lifecycle management — create, approve, dispatch, deliver")
+@Tag(name = "Orders", description = "Order lifecycle management")
 @SecurityRequirement(name = "bearerAuth")
 public class OrderController {
 
     private final OrderService orderService;
     private final JwtService jwtService;
 
+    // Legacy distributor ID mapping
+    private static final String DISTRIBUTOR_ORG_ID =
+            "6b16f712a235e775c48c0526";
+
+    private static final String LEGACY_DISTRIBUTOR_ID =
+            "demo-org-001";
+
     @PostMapping
     @PreAuthorize("hasRole('HOSPITAL')")
-    @Operation(summary = "Create a new purchase order (Hospital only)")
+    @Operation(summary = "Create a new purchase order")
     public ResponseEntity<Order> createOrder(
             @Valid @RequestBody CreateOrderRequest request,
             @AuthenticationPrincipal UserDetails userDetails,
@@ -44,8 +51,15 @@ public class OrderController {
         String userId = jwtService.extractUserId(token);
         String orgId = jwtService.extractOrgId(token);
 
-        Order order = orderService.createOrder(request, userId,
-                userDetails.getUsername(), orgId, null, token);
+        Order order = orderService.createOrder(
+                request,
+                userId,
+                userDetails.getUsername(),
+                orgId,
+                null,
+                token
+        );
+
         return ResponseEntity.status(HttpStatus.CREATED).body(order);
     }
 
@@ -56,8 +70,12 @@ public class OrderController {
     }
 
     @GetMapping("/number/{orderNumber}")
-    public ResponseEntity<Order> getByNumber(@PathVariable String orderNumber) {
-        return ResponseEntity.ok(orderService.getOrderByNumber(orderNumber));
+    public ResponseEntity<Order> getByNumber(
+            @PathVariable String orderNumber
+    ) {
+        return ResponseEntity.ok(
+                orderService.getOrderByNumber(orderNumber)
+        );
     }
 
     @GetMapping("/my")
@@ -70,7 +88,10 @@ public class OrderController {
     ) {
         String token = extractToken(httpRequest);
         String orgId = jwtService.extractOrgId(token);
-        return ResponseEntity.ok(orderService.getOrdersByBuyer(orgId, pageable));
+
+        return ResponseEntity.ok(
+                orderService.getOrdersByBuyer(orgId, pageable)
+        );
     }
 
     @GetMapping("/incoming")
@@ -82,7 +103,18 @@ public class OrderController {
     ) {
         String token = extractToken(httpRequest);
         String orgId = jwtService.extractOrgId(token);
-        return ResponseEntity.ok(orderService.getOrdersByDistributor(orgId, pageable));
+
+        // Map current organization ID to existing legacy distributor ID
+        String distributorId = orgId.equals(DISTRIBUTOR_ORG_ID)
+                ? LEGACY_DISTRIBUTOR_ID
+                : orgId;
+
+        return ResponseEntity.ok(
+                orderService.getOrdersByDistributor(
+                        distributorId,
+                        pageable
+                )
+        );
     }
 
     @PatchMapping("/{id}/approve")
@@ -94,7 +126,10 @@ public class OrderController {
     ) {
         String token = extractToken(httpRequest);
         String userId = jwtService.extractUserId(token);
-        return ResponseEntity.ok(orderService.approveOrder(id, userId, token));
+
+        return ResponseEntity.ok(
+                orderService.approveOrder(id, userId, token)
+        );
     }
 
     @PatchMapping("/{id}/reject")
@@ -107,7 +142,14 @@ public class OrderController {
     ) {
         String token = extractToken(httpRequest);
         String userId = jwtService.extractUserId(token);
-        return ResponseEntity.ok(orderService.rejectOrder(id, body.get("reason"), userId));
+
+        return ResponseEntity.ok(
+                orderService.rejectOrder(
+                        id,
+                        body.get("reason"),
+                        userId
+                )
+        );
     }
 
     @PatchMapping("/{id}/dispatch")
@@ -120,7 +162,14 @@ public class OrderController {
     ) {
         String token = extractToken(httpRequest);
         String userId = jwtService.extractUserId(token);
-        return ResponseEntity.ok(orderService.dispatchOrder(id, body.get("trackingNumber"), userId));
+
+        return ResponseEntity.ok(
+                orderService.dispatchOrder(
+                        id,
+                        body.get("trackingNumber"),
+                        userId
+                )
+        );
     }
 
     @PatchMapping("/{id}/deliver")
@@ -132,7 +181,10 @@ public class OrderController {
     ) {
         String token = extractToken(httpRequest);
         String userId = jwtService.extractUserId(token);
-        return ResponseEntity.ok(orderService.confirmDelivery(id, userId));
+
+        return ResponseEntity.ok(
+                orderService.confirmDelivery(id, userId)
+        );
     }
 
     @PatchMapping("/{id}/cancel")
@@ -143,13 +195,15 @@ public class OrderController {
     ) {
         String token = extractToken(httpRequest);
         String userId = jwtService.extractUserId(token);
-        return ResponseEntity.ok(orderService.cancelOrder(id, userId, token));
+
+        return ResponseEntity.ok(
+                orderService.cancelOrder(id, userId, token)
+        );
     }
 
-    // Delete only the hospital's own pending order
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('HOSPITAL')")
-    @Operation(summary = "Delete my pending order (Hospital only)")
+    @Operation(summary = "Delete my pending order")
     public ResponseEntity<Void> deletePendingOrder(
             @PathVariable String id,
             HttpServletRequest httpRequest
@@ -164,6 +218,9 @@ public class OrderController {
 
     private String extractToken(HttpServletRequest request) {
         String header = request.getHeader("Authorization");
-        return (header != null && header.startsWith("Bearer ")) ? header.substring(7) : "";
+
+        return (header != null && header.startsWith("Bearer "))
+                ? header.substring(7)
+                : "";
     }
 }

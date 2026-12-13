@@ -50,8 +50,6 @@ logging:
 cors:
   allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
 
-# Configure these in the deployment environment; never commit credentials.
-spring:
   mail:
     host: ${MAIL_HOST:}
     port: ${MAIL_PORT:587}

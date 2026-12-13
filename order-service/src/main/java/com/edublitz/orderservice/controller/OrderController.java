@@ -20,7 +20,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.Map;
+import java.util.Map;\nimport java.math.BigDecimal;\nimport org.springframework.http.HttpHeaders;\nimport org.springframework.http.MediaType;
 
 @RestController
 @RequestMapping("/orders")
@@ -30,7 +30,7 @@ import java.util.Map;
 public class OrderController {
 
     private final OrderService orderService;
-    private final JwtService jwtService;
+    private final JwtService jwtService;\n    private final InvoicePdfService invoicePdfService;
 
     // Legacy distributor ID mapping
     private static final String DISTRIBUTOR_ORG_ID =
@@ -214,6 +214,45 @@ public class OrderController {
         orderService.deletePendingOrder(id, orgId);
 
         return ResponseEntity.noContent().build();
+    }
+
+    @PatchMapping("/{id}/payments")
+    @PreAuthorize("hasAnyRole('DISTRIBUTOR', 'ADMIN')")
+    public ResponseEntity<Order> recordPayment(
+            @PathVariable String id,
+            @RequestBody Map<String, BigDecimal> body,
+            HttpServletRequest request) {
+        String token = extractToken(request);
+        String role = jwtService.extractRole(token);
+        String orgId = jwtService.extractOrgId(token);
+        Order order = orderService.getOrder(id);
+        boolean ownDistributor = orgId != null && (orgId.equals(order.getDistributorOrgId())
+                || (DISTRIBUTOR_ORG_ID.equals(orgId) && LEGACY_DISTRIBUTOR_ID.equals(order.getDistributorOrgId())));
+        if (!"ADMIN".equals(role) && !ownDistributor) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+        return ResponseEntity.ok(orderService.recordPayment(id, body.get("amount")));
+    }
+
+    @GetMapping("/{id}/invoice/pdf")
+    public ResponseEntity<byte[]> downloadInvoice(
+            @PathVariable String id,
+            HttpServletRequest request) {
+        String token = extractToken(request);
+        String role = jwtService.extractRole(token);
+        String orgId = jwtService.extractOrgId(token);
+        Order order = orderService.getOrder(id);
+        boolean allowed = "ADMIN".equals(role)
+                || (orgId != null && (orgId.equals(order.getBuyerOrgId())
+                || orgId.equals(order.getDistributorOrgId())
+                || (DISTRIBUTOR_ORG_ID.equals(orgId) && LEGACY_DISTRIBUTOR_ID.equals(order.getDistributorOrgId()))));
+        if (!allowed) return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        if (order.getInvoice() == null) return ResponseEntity.status(HttpStatus.CONFLICT).build();
+        byte[] pdf = invoicePdfService.generate(order);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + order.getInvoice().getInvoiceNumber() + ".pdf")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(pdf);
     }
 
     private String extractToken(HttpServletRequest request) {

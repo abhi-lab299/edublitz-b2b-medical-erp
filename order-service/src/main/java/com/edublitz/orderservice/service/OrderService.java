@@ -460,6 +460,28 @@ public class OrderService {
     // INVOICE
     // --------------------------------------------------
 
+    public Order recordPayment(String id, BigDecimal amount) {
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BadRequestException("Payment amount must be greater than zero");
+        }
+        Order order = getOrder(id);
+        if (order.getInvoice() == null) {
+            throw new BadRequestException("Invoice is available only after dispatch");
+        }
+        Order.Invoice invoice = order.getInvoice();
+        BigDecimal paid = invoice.getAmountPaid() == null ? BigDecimal.ZERO : invoice.getAmountPaid();
+        BigDecimal balance = order.getTotalAmount().subtract(paid);
+        if (amount.compareTo(balance) > 0) {
+            throw new BadRequestException("Payment exceeds outstanding balance: " + balance);
+        }
+        paid = paid.add(amount).setScale(2, RoundingMode.HALF_UP);
+        invoice.setAmountPaid(paid);
+        invoice.setBalanceDue(order.getTotalAmount().subtract(paid).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP));
+        invoice.setPaymentStatus(invoice.getBalanceDue().compareTo(BigDecimal.ZERO) == 0
+                ? "PAID" : paid.compareTo(BigDecimal.ZERO) > 0 ? "PARTIAL" : "PENDING");
+        return orderRepository.save(order);
+    }
+
     private Order.Invoice generateInvoice(Order order) {
 
         String invoiceNum =
@@ -474,6 +496,8 @@ public class OrderService {
                 .totalAmount(order.getTotalAmount())
                 .paymentTerms("NET-30")
                 .paymentStatus("PENDING")
+                .amountPaid(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP))
+                .balanceDue(order.getTotalAmount())
                 .build();
     }
 

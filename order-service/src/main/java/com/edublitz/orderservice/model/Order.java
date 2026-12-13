@@ -152,5 +152,7 @@ public class Order {
         private BigDecimal totalAmount;
         private String paymentTerms;
         private String paymentStatus;
+        private BigDecimal amountPaid;
+        private BigDecimal balanceDue;
     }
 }

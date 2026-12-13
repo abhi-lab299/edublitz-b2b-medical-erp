@@ -24,7 +24,7 @@
         <springdoc.version>2.3.0</springdoc.version>
     </properties>
 
-    <dependencies>
+    <dependencies>\n        <dependency>\n            <groupId>org.apache.pdfbox</groupId>\n            <artifactId>pdfbox</artifactId>\n            <version>2.0.30</version>\n        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>

@@ -10,6 +10,17 @@ spring:
     mongodb:
       uri: ${MONGODB_URI:mongodb://localhost:27017/orders_db}
       database: ${MONGODB_DATABASE:orders_db}
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
   jackson:
     default-property-inclusion: non_null
     serialization:

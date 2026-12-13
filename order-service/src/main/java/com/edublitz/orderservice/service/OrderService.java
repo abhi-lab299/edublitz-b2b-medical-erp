@@ -30,6 +30,7 @@ public class OrderService {
 
     private final OrderRepository orderRepository;
     private final ProductServiceClient productServiceClient;
+    private final OrderNotificationService orderNotificationService;
 
     private static final AtomicInteger SEQUENCE =
             new AtomicInteger(10000);
@@ -81,7 +82,9 @@ public class OrderService {
                 .notes(request.getNotes())
                 .build();
 
-        return orderRepository.save(order);
+        Order saved = orderRepository.save(order);
+        orderNotificationService.orderCreated(saved);
+        return saved;
     }
 
     // --------------------------------------------------
@@ -228,7 +231,9 @@ public class OrderService {
             order.setApprovedAt(Instant.now());
 
             // If save fails, catch block attempts to release reservations.
-            return orderRepository.save(order);
+            Order saved = orderRepository.save(order);
+            orderNotificationService.orderApproved(saved);
+            return saved;
 
         } catch (RuntimeException approvalError) {
 
@@ -294,7 +299,9 @@ public class OrderService {
         order.setStatus(Order.OrderStatus.REJECTED);
         order.setRejectionReason(reason);
 
-        return orderRepository.save(order);
+        Order saved = orderRepository.save(order);
+        orderNotificationService.orderRejected(saved);
+        return saved;
     }
 
     // --------------------------------------------------
@@ -320,7 +327,9 @@ public class OrderService {
 
         order.setInvoice(generateInvoice(order));
 
-        return orderRepository.save(order);
+        Order saved = orderRepository.save(order);
+        orderNotificationService.orderDispatched(saved);
+        return saved;
     }
 
     // --------------------------------------------------
@@ -342,7 +351,9 @@ public class OrderService {
         order.setDeliveredAt(Instant.now());
         order.setDeliveryConfirmedBy(confirmedByUserId);
 
-        return orderRepository.save(order);
+        Order saved = orderRepository.save(order);
+        orderNotificationService.orderDelivered(saved);
+        return saved;
     }
 
     // --------------------------------------------------
@@ -479,7 +490,9 @@ public class OrderService {
         invoice.setBalanceDue(order.getTotalAmount().subtract(paid).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP));
         invoice.setPaymentStatus(invoice.getBalanceDue().compareTo(BigDecimal.ZERO) == 0
                 ? "PAID" : paid.compareTo(BigDecimal.ZERO) > 0 ? "PARTIAL" : "PENDING");
-        return orderRepository.save(order);
+        Order saved = orderRepository.save(order);
+        orderNotificationService.paymentRecorded(saved, amount);
+        return saved;
     }
 
     private Order.Invoice generateInvoice(Order order) {

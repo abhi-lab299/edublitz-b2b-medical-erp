@@ -7,6 +7,7 @@ import DistributorDashboard from './pages/distributor/DistributorDashboard'
 import HospitalDashboard from './pages/hospital/HospitalDashboard'
 import ProductsPage from './pages/ProductsPage'
 import InventoryPage from './pages/hospital/InventoryPage'
+import InventoryReturnsPage from './pages/InventoryReturnsPage'
 import OrdersPage from './pages/OrdersPage'
 import OrderDetailPage from './pages/OrderDetailPage'
 import DashboardLayout from './pages/layout/DashboardLayout'
@@ -65,6 +66,7 @@ export default function App() {
 
         <Route path="products" element={<ProductsPage />} />
         <Route path="inventory" element={<InventoryPage />} />
+        <Route path="returns" element={<RoleRoute role="DISTRIBUTOR"><InventoryReturnsPage /></RoleRoute>} />
         <Route path="orders" element={<OrdersPage />} />
         <Route path="orders/:id" element={<OrderDetailPage />} />
       </Route>

@@ -1,7 +1,50 @@
 import { productApi } from './axios'
 import type { Product, InventoryItem, PageResponse } from '../types'
 
+export interface MedicineReturnRecord {
+  id: string
+  inventoryItemId: string
+  productName: string
+  productSku: string
+  batchNumber: string
+  orderNumber?: string
+  quantity: number
+  reason: string
+  condition: string
+  decision: string
+  notes?: string
+  receivedByUser?: string
+  createdAt: string
+}
+
+export interface InventoryAuditRecord {
+  id: string
+  productId: string
+  batchNumber: string
+  action: string
+  quantityChange: number
+  quantityBefore: number
+  quantityAfter: number
+  reason: string
+  referenceId?: string
+  performedBy?: string
+  createdAt: string
+}
+
 export const productsApi = {
+  receiveReturn: (data: {
+    inventoryItemId: string
+    orderNumber?: string
+    quantity: number
+    reason: string
+    condition: string
+    notes?: string
+  }) => productApi.post<MedicineReturnRecord>('/products/inventory/returns', data).then(r => r.data),
+
+  getReturns: () => productApi.get<MedicineReturnRecord[]>('/products/inventory/returns').then(r => r.data),
+
+  getInventoryAudit: () => productApi.get<InventoryAuditRecord[]>('/products/inventory/audit').then(r => r.data),
+
   list: (params?: { category?: string; distributorId?: string; page?: number; size?: number }) =>
     productApi.get<PageResponse<Product>>('/products', { params }).then(r => r.data),
 

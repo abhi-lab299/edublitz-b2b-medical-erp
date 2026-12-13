@@ -139,6 +139,8 @@ prescription?: {
     totalAmount: number
     paymentTerms: string
     paymentStatus: string
+    amountPaid?: number
+    balanceDue?: number
   }
   createdAt: string
   updatedAt: string

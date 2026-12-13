@@ -2,7 +2,7 @@ import { Outlet, NavLink, useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../../store/authStore'
 import {
   LayoutDashboard, Package, Boxes, ShoppingCart,
-  LogOut, Menu, X, Activity, RotateCcw
+  LogOut, Menu, X, Activity, RotateCcw, BarChart3
 } from 'lucide-react'
 import { useState } from 'react'
 import clsx from 'clsx'
@@ -13,6 +13,7 @@ const navLinks = [
   { to: '/inventory', label: 'Inventory', icon: Boxes, roles: ['ADMIN', 'DISTRIBUTOR'] },
   { to: '/returns', label: 'Returns & Audit', icon: RotateCcw, roles: ['ADMIN', 'DISTRIBUTOR'] },
   { to: '/orders', label: 'Orders', icon: ShoppingCart, roles: ['ADMIN', 'DISTRIBUTOR', 'HOSPITAL'] },
+  { to: '/analytics', label: 'Analytics', icon: BarChart3, roles: ['ADMIN', 'DISTRIBUTOR', 'HOSPITAL'] },
 ]
 
 export default function DashboardLayout() {

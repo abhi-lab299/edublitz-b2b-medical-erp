@@ -9,6 +9,7 @@ import ProductsPage from './pages/ProductsPage'
 import InventoryPage from './pages/hospital/InventoryPage'
 import InventoryReturnsPage from './pages/InventoryReturnsPage'
 import OrdersPage from './pages/OrdersPage'
+import AnalyticsPage from './pages/AnalyticsPage'
 import OrderDetailPage from './pages/OrderDetailPage'
 import DashboardLayout from './pages/layout/DashboardLayout'
 import NotFoundPage from './pages/NotFoundPage'
@@ -68,6 +69,7 @@ export default function App() {
         <Route path="inventory" element={<InventoryPage />} />
         <Route path="returns" element={<InventoryReturnsPage />} />
         <Route path="orders" element={<OrdersPage />} />
+        <Route path="analytics" element={<AnalyticsPage />} />
         <Route path="orders/:id" element={<OrderDetailPage />} />
       </Route>
 

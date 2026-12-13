@@ -75,14 +75,14 @@ export const ordersApi = {
   getById: (id: string) =>
     orderApi.get<Order>(`/orders/${id}`).then(r => r.data),
 
-  getMyOrders: (page = 0) =>
+  getMyOrders: (page = 0, size = 100) =>
     orderApi.get<PageResponse<Order>>('/orders/my', {
-      params: { page },
+      params: { page, size },
     }).then(r => r.data),
 
-  getIncoming: (page = 0) =>
+  getIncoming: (page = 0, size = 100) =>
     orderApi.get<PageResponse<Order>>('/orders/incoming', {
-      params: { page },
+      params: { page, size },
     }).then(r => r.data),
 
   approve: (id: string) =>

@@ -1,7 +1,33 @@
 import { orderApi } from './axios'
 import type { Order, PageResponse } from '../types'
 
+export interface DeliveryLocationPoint {
+  id: string
+  orderId: string
+  orderNumber: string
+  latitude: number
+  longitude: number
+  accuracyMeters?: number
+  speedMetersPerSecond?: number
+  headingDegrees?: number
+  recordedAt: string
+  receivedAt: string
+}
+
 export const ordersApi = {
+  getTracking: (orderId: string) =>
+    orderApi.get<DeliveryLocationPoint[]>(`/orders/${orderId}/tracking`).then(r => r.data),
+
+  updateTrackingLocation: (orderId: string, location: {
+    latitude: number
+    longitude: number
+    accuracyMeters?: number
+    speedMetersPerSecond?: number
+    headingDegrees?: number
+    recordedAt: string
+  }) =>
+    orderApi.post<DeliveryLocationPoint>(`/orders/${orderId}/tracking/locations`, location).then(r => r.data),
+
   create: (data: {
     distributorOrgId: string
     shippingAddress: string

@@ -13,6 +13,7 @@ import {
   FileText,
 } from 'lucide-react'
 import { ordersApi } from '../api/orders'
+import DeliveryTrackingPanel from '../components/DeliveryTrackingPanel'
 import { useAuthStore } from '../store/authStore'
 import { statusBadge, statusLabel } from '../utils/orderStatus'
 import { format } from 'date-fns'
@@ -454,6 +455,8 @@ export default function OrderDetailPage() {
           </p>
         )}
       </div>
+
+      <DeliveryTrackingPanel orderId={id!} orderStatus={order.status} />
 
       {/* Order information and invoice */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

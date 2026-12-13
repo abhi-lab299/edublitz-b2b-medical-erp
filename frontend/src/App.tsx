@@ -66,7 +66,7 @@ export default function App() {
 
         <Route path="products" element={<ProductsPage />} />
         <Route path="inventory" element={<InventoryPage />} />
-        <Route path="returns" element={<RoleRoute role="DISTRIBUTOR"><InventoryReturnsPage /></RoleRoute>} />
+        <Route path="returns" element={<InventoryReturnsPage />} />
         <Route path="orders" element={<OrdersPage />} />
         <Route path="orders/:id" element={<OrderDetailPage />} />
       </Route>

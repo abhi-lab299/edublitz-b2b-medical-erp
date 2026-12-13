@@ -6,6 +6,11 @@ import com.edublitz.productservice.dto.StockUpdateRequest;
 import com.edublitz.productservice.exception.BadRequestException;
 import com.edublitz.productservice.exception.ResourceNotFoundException;
 import com.edublitz.productservice.model.InventoryItem;
+import com.edublitz.productservice.model.MedicineReturn;
+import com.edublitz.productservice.model.InventoryAuditLog;
+import com.edublitz.productservice.dto.MedicineReturnRequest;
+import com.edublitz.productservice.repository.MedicineReturnRepository;
+import com.edublitz.productservice.repository.InventoryAuditLogRepository;
 import com.edublitz.productservice.model.Product;
 import com.edublitz.productservice.model.StockReservation;
 import com.edublitz.productservice.repository.InventoryRepository;
@@ -43,6 +48,8 @@ public class ProductService {
     private final InventoryRepository inventoryRepository;
     private final StockReservationRepository stockReservationRepository;
     private final MongoTemplate mongoTemplate;
+    private final MedicineReturnRepository medicineReturnRepository;
+    private final InventoryAuditLogRepository inventoryAuditLogRepository;
 
     @Value("${stock.low-threshold:10}")
     private int lowStockThreshold;
@@ -203,6 +210,62 @@ public class ProductService {
 
                     return inventoryRepository.save(item);
                 });
+    }
+
+
+    public InventoryItem getInventoryBatch(String id) {
+        return inventoryRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Inventory batch not found: " + id));
+    }
+
+    @Transactional
+    public MedicineReturn receiveMedicineReturn(MedicineReturnRequest request, String distributorId, String performedBy) {
+        InventoryItem item = getInventoryBatch(request.getInventoryItemId());
+        if (distributorId == null || !distributorId.equals(item.getDistributorId())) {
+            throw new BadRequestException("Inventory batch does not belong to your distributor organization");
+        }
+        if (request.getQuantity() <= 0) throw new BadRequestException("Return quantity must be greater than zero");
+        if (request.getCondition() == MedicineReturn.ReturnCondition.RESTOCKABLE
+                && item.getExpiryDate() != null && item.getExpiryDate().isBefore(LocalDate.now())) {
+            throw new BadRequestException("Expired medicines cannot be restocked; choose QUARANTINE");
+        }
+
+        int before = item.getQuantityAvailable();
+        item.setQuantityAvailable(before + request.getQuantity());
+        boolean quarantine = request.getCondition() == MedicineReturn.ReturnCondition.QUARANTINE
+                || request.getReason() == MedicineReturn.ReturnReason.DAMAGED
+                || request.getReason() == MedicineReturn.ReturnReason.EXPIRED;
+        item.setStatus(quarantine ? InventoryItem.StockStatus.QUARANTINED : computeStatus(item));
+        inventoryRepository.save(item);
+
+        MedicineReturn record = medicineReturnRepository.save(MedicineReturn.builder()
+                .inventoryItemId(item.getId()).distributorId(item.getDistributorId())
+                .productId(item.getProductId()).productSku(item.getProductSku())
+                .productName(item.getProductName()).batchNumber(item.getBatchNumber())
+                .orderNumber(request.getOrderNumber()).quantity(request.getQuantity())
+                .reason(request.getReason()).condition(request.getCondition())
+                .notes(request.getNotes()).receivedByUser(performedBy)
+                .decision(quarantine ? "QUARANTINED_NOT_SELLABLE" : "RESTOCKED")
+                .createdAt(Instant.now()).build());
+
+        inventoryAuditLogRepository.save(InventoryAuditLog.builder()
+                .inventoryItemId(item.getId()).distributorId(item.getDistributorId())
+                .productId(item.getProductId()).batchNumber(item.getBatchNumber())
+                .action(quarantine ? "RETURN_QUARANTINED" : "RETURN_RESTOCKED")
+                .quantityChange(request.getQuantity()).quantityBefore(before)
+                .quantityAfter(item.getQuantityAvailable()).reason(request.getReason().name())
+                .referenceId(record.getId()).performedBy(performedBy).createdAt(Instant.now()).build());
+        return record;
+    }
+
+    public List<MedicineReturn> getReturns(String distributorId, boolean admin) {
+        return admin ? medicineReturnRepository.findAll()
+                : medicineReturnRepository.findByDistributorIdOrderByCreatedAtDesc(distributorId);
+    }
+
+    public List<InventoryAuditLog> getInventoryAudit(String distributorId, boolean admin) {
+        return admin ? inventoryAuditLogRepository.findTop200ByOrderByCreatedAtDesc()
+                : inventoryAuditLogRepository.findTop200ByDistributorIdOrderByCreatedAtDesc(distributorId);
     }
 
     public List<InventoryItem> getInventoryForProduct(String productId) {

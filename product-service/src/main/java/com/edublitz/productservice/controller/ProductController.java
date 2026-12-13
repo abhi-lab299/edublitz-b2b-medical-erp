@@ -3,6 +3,11 @@ package com.edublitz.productservice.controller;
 import com.edublitz.productservice.dto.ProductRequest;
 import com.edublitz.productservice.dto.StockAllocation;
 import com.edublitz.productservice.dto.StockUpdateRequest;
+import com.edublitz.productservice.dto.MedicineReturnRequest;
+import com.edublitz.productservice.model.MedicineReturn;
+import com.edublitz.productservice.model.InventoryAuditLog;
+import com.edublitz.productservice.security.JwtService;
+import jakarta.servlet.http.HttpServletRequest;
 import com.edublitz.productservice.model.InventoryItem;
 import com.edublitz.productservice.model.Product;
 import com.edublitz.productservice.security.InternalServiceTokenValidator;
@@ -31,6 +36,7 @@ public class ProductController {
 
     private final ProductService productService;
     private final InternalServiceTokenValidator internalServiceTokenValidator;
+    private final JwtService jwtService;
 
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'DISTRIBUTOR')")
@@ -116,6 +122,48 @@ public class ProductController {
             @RequestParam(defaultValue = "30") int days) {
 
         return ResponseEntity.ok(productService.getExpiringItems(days));
+    }
+
+
+    @PostMapping("/inventory/returns")
+    @PreAuthorize("hasAnyRole('ADMIN', 'DISTRIBUTOR')")
+    @Operation(summary = "Receive medicine return and record inventory audit")
+    public ResponseEntity<MedicineReturn> receiveReturn(
+            @Valid @RequestBody MedicineReturnRequest request,
+            HttpServletRequest httpRequest) {
+        String token = bearerToken(httpRequest);
+        String orgId = jwtService.extractOrgId(token);
+        String user = jwtService.extractUsername(token);
+        String role = jwtService.extractRole(token);
+        InventoryItem batch = productService.getInventoryBatch(request.getInventoryItemId());
+        if (!"ADMIN".equals(role) && (orgId == null || !orgId.equals(batch.getDistributorId()))) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(productService.receiveMedicineReturn(request, batch.getDistributorId(), user));
+    }
+
+    @GetMapping("/inventory/returns")
+    @PreAuthorize("hasAnyRole('ADMIN', 'DISTRIBUTOR')")
+    public ResponseEntity<List<MedicineReturn>> getReturns(HttpServletRequest httpRequest) {
+        String token = bearerToken(httpRequest);
+        String role = jwtService.extractRole(token);
+        String orgId = jwtService.extractOrgId(token);
+        return ResponseEntity.ok(productService.getReturns(orgId, "ADMIN".equals(role)));
+    }
+
+    @GetMapping("/inventory/audit")
+    @PreAuthorize("hasAnyRole('ADMIN', 'DISTRIBUTOR')")
+    public ResponseEntity<List<InventoryAuditLog>> getInventoryAudit(HttpServletRequest httpRequest) {
+        String token = bearerToken(httpRequest);
+        String role = jwtService.extractRole(token);
+        String orgId = jwtService.extractOrgId(token);
+        return ResponseEntity.ok(productService.getInventoryAudit(orgId, "ADMIN".equals(role)));
+    }
+
+    private String bearerToken(HttpServletRequest request) {
+        String header = request.getHeader("Authorization");
+        return header != null && header.startsWith("Bearer ") ? header.substring(7) : "";
     }
 
     /**

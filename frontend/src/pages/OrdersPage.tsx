@@ -1,7 +1,7 @@
 import { useState, useRef, type MouseEvent } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { ShoppingCart, Plus, X, Trash2, Upload } from 'lucide-react'
+import { ShoppingCart, Plus, X, Trash2, Upload, Download } from 'lucide-react'
 import { ordersApi } from '../api/orders'
 import { productsApi } from '../api/products'
 import { useAuthStore } from '../store/authStore'
@@ -244,6 +244,38 @@ export default function OrdersPage() {
     setUploadStatus('idle')
   }
 
+  const exportOrdersCsv = () => {
+    const rows = data?.content ?? []
+    if (!rows.length) {
+      window.alert('There are no orders on this page to export.')
+      return
+    }
+    const columns = ['Order Number', 'Buyer Organization', 'Distributor Organization', 'Status', 'Subtotal', 'GST', 'Total', 'Payment Status', 'Amount Paid', 'Balance Due', 'Tracking Number', 'Created At']
+    const escapeCsv = (value: unknown) => {
+      const text = value == null ? '' : String(value)
+      return '"' + text.replace(/"/g, '""') + '"'
+    }
+    const lines = [
+      columns.map(escapeCsv).join(','),
+      ...rows.map(order => [
+        order.orderNumber, order.buyerOrgName ?? order.buyerOrgId,
+        order.distributorOrgName ?? order.distributorOrgId, order.status,
+        order.subtotal, order.gstAmount, order.totalAmount,
+        order.invoice?.paymentStatus, order.invoice?.amountPaid,
+        order.invoice?.balanceDue, order.trackingNumber, order.createdAt
+      ].map(escapeCsv).join(','))
+    ]
+    const blob = new Blob(['\\uFEFF' + lines.join('\\r\\n')], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'medfarma-orders-page-' + (page + 1) + '.csv'
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+  }
+
   const formatFileSize = (bytes: number) => {
     if (bytes < 1024) return `${bytes} B`
     if (bytes < 1024 * 1024) {
@@ -267,18 +299,29 @@ export default function OrdersPage() {
           </p>
         </div>
 
-        {user?.role === 'HOSPITAL' && (
+        <div className="flex items-center gap-2">
           <button
-            onClick={() => {
-              setError('')
-              setShowForm(true)
-            }}
-            className="btn-primary flex items-center gap-2"
+            onClick={exportOrdersCsv}
+            disabled={!data?.content?.length}
+            className="btn-secondary flex items-center gap-2 disabled:opacity-40"
+            title="Export orders visible on this page to CSV"
           >
-            <Plus className="w-4 h-4" />
-            New Order
+            <Download className="w-4 h-4" />
+            Export CSV
           </button>
-        )}
+          {user?.role === 'HOSPITAL' && (
+            <button
+              onClick={() => {
+                setError('')
+                setShowForm(true)
+              }}
+              className="btn-primary flex items-center gap-2"
+            >
+              <Plus className="w-4 h-4" />
+              New Order
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Create Order Form */}

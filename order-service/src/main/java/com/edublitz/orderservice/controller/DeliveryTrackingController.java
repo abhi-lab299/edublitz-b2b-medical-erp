@@ -43,10 +43,16 @@ public class DeliveryTrackingController {
         String userId = jwtService.extractUserId(token);
 
         Order order = getOrder(orderId);
-        if (!"ADMIN".equals(role) && !orgId.equals(order.getDistributorOrgId())
-                && !("6b16f712a235e775c48c0526".equals(orgId)
-                && "demo-org-001".equals(order.getDistributorOrgId()))) {
+        boolean sameDistributor = orgId.equals(order.getDistributorOrgId())
+                || ("6b16f712a235e775c48c0526".equals(orgId)
+                    && "demo-org-001".equals(order.getDistributorOrgId()));
+        if (!"ADMIN".equals(role) && !sameDistributor) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This order does not belong to your distributor organization");
+        }
+        // Until a separate driver account/assignment module is added, the user who dispatches
+        // the order is the authorized person/device that can publish its GPS updates.
+        if (!"ADMIN".equals(role) && !userId.equals(order.getDispatchedByUserId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the user who dispatched this order can share its GPS location");
         }
         if (order.getStatus() != Order.OrderStatus.DISPATCHED) {
             throw new BadRequestException("GPS updates are accepted only for dispatched orders");

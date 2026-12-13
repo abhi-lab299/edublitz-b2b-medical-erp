@@ -28,6 +28,7 @@ export default function OrderDetailPage() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [uploadProgress, setUploadProgress] = useState(0)
   const [uploadError, setUploadError] = useState('')
+  const [paymentAmount, setPaymentAmount] = useState('')
 
   const { data: order, isLoading } = useQuery({
     queryKey: ['order', id],
@@ -38,6 +39,37 @@ export default function OrderDetailPage() {
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ['order', id] })
     queryClient.invalidateQueries({ queryKey: ['orders'] })
+  }
+
+  const paymentMutation = useMutation({
+    mutationFn: () => {
+      const amount = Number(paymentAmount)
+      if (!id || !Number.isFinite(amount) || amount <= 0) throw new Error('Enter a valid payment amount')
+      return ordersApi.recordPayment(id, amount)
+    },
+    onSuccess: () => {
+      toast.success('Payment recorded')
+      setPaymentAmount('')
+      invalidate()
+    },
+    onError: () => toast.error('Payment could not be recorded. Check the amount and outstanding balance.'),
+  })
+
+  const downloadInvoice = async () => {
+    if (!id) return
+    try {
+      const blob = await ordersApi.downloadInvoice(id)
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `${order?.invoice?.invoiceNumber || 'MedFarma-Invoice'}.pdf`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 60000)
+    } catch {
+      toast.error('Invoice PDF is not available yet')
+    }
   }
 
   // Upload prescription
@@ -546,6 +578,42 @@ export default function OrderDetailPage() {
                 >
                   {order.invoice.paymentStatus} · {order.invoice.paymentTerms}
                 </span>
+              </div>
+            )}
+            {order.invoice && (
+              <div className="space-y-3 border-t pt-3">
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-500">Amount paid</span>
+                  <span>₹{(order.invoice.amountPaid ?? 0).toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-500">Balance due</span>
+                  <span className="font-semibold">₹{(order.invoice.balanceDue ?? order.totalAmount).toLocaleString()}</span>
+                </div>
+                <button onClick={downloadInvoice} className="btn-secondary flex items-center gap-2">
+                  <Download className="w-4 h-4" /> Download GST Invoice PDF
+                </button>
+                {isDistributor && order.invoice.paymentStatus !== 'PAID' && (
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      max={order.invoice.balanceDue ?? order.totalAmount}
+                      value={paymentAmount}
+                      onChange={e => setPaymentAmount(e.target.value)}
+                      placeholder="Payment received (₹)"
+                      className="input flex-1 min-w-0"
+                    />
+                    <button
+                      onClick={() => paymentMutation.mutate()}
+                      disabled={paymentMutation.isPending || !paymentAmount}
+                      className="btn-primary"
+                    >
+                      {paymentMutation.isPending ? 'Saving...' : 'Record Payment'}
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>

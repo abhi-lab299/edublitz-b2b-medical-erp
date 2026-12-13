@@ -4,6 +4,7 @@ import com.edublitz.orderservice.dto.CreateOrderRequest;
 import com.edublitz.orderservice.model.Order;
 import com.edublitz.orderservice.security.JwtService;
 import com.edublitz.orderservice.service.OrderService;
+import com.edublitz.orderservice.service.InvoicePdfService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -20,7 +21,10 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.Map;\nimport java.math.BigDecimal;\nimport org.springframework.http.HttpHeaders;\nimport org.springframework.http.MediaType;
+import java.util.Map;
+import java.math.BigDecimal;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 
 @RestController
 @RequestMapping("/orders")
@@ -30,7 +34,8 @@ import java.util.Map;\nimport java.math.BigDecimal;\nimport org.springframework.
 public class OrderController {
 
     private final OrderService orderService;
-    private final JwtService jwtService;\n    private final InvoicePdfService invoicePdfService;
+    private final JwtService jwtService;
+    private final InvoicePdfService invoicePdfService;
 
     // Legacy distributor ID mapping
     private static final String DISTRIBUTOR_ORG_ID =

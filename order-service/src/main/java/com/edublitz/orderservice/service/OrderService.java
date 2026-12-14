@@ -341,6 +341,26 @@ public class OrderService {
     }
 
     // --------------------------------------------------
+    // DELIVERY OPERATOR CLAIM
+    // --------------------------------------------------
+
+    public Order claimDelivery(String id, String driverUserId) {
+        if (driverUserId == null || driverUserId.isBlank()) {
+            throw new BadRequestException("Authenticated user is required");
+        }
+        Order order = getOrder(id);
+        if (order.getStatus() != Order.OrderStatus.APPROVED) {
+            throw new BadRequestException("Only approved orders can be claimed for delivery");
+        }
+        if (order.getAssignedDriverUserId() != null
+                && !order.getAssignedDriverUserId().equals(driverUserId)) {
+            throw new BadRequestException("This order is already assigned to another delivery operator");
+        }
+        order.setAssignedDriverUserId(driverUserId);
+        return orderRepository.save(order);
+    }
+
+    // --------------------------------------------------
     // CONFIRM DELIVERY
     // --------------------------------------------------
 

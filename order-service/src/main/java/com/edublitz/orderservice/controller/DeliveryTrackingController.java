@@ -21,6 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 
 @RestController
 @RequestMapping("/orders/{orderId}/tracking")
@@ -43,7 +44,7 @@ public class DeliveryTrackingController {
         String userId = jwtService.extractUserId(token);
 
         Order order = getOrder(orderId);
-        boolean sameDistributor = orgId.equals(order.getDistributorOrgId())
+        boolean sameDistributor = Objects.equals(orgId, order.getDistributorOrgId())
                 || ("6b16f712a235e775c48c0526".equals(orgId)
                     && "demo-org-001".equals(order.getDistributorOrgId()));
         if (!"ADMIN".equals(role) && !sameDistributor) {
@@ -51,7 +52,7 @@ public class DeliveryTrackingController {
         }
         // Until a separate driver account/assignment module is added, the user who dispatches
         // the order is the authorized person/device that can publish its GPS updates.
-        if (!"ADMIN".equals(role) && !userId.equals(order.getDispatchedByUserId())) {
+        if (!"ADMIN".equals(role) && !Objects.equals(userId, order.getDispatchedByUserId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the user who dispatched this order can share its GPS location");
         }
         if (order.getStatus() != Order.OrderStatus.DISPATCHED) {
@@ -92,8 +93,8 @@ public class DeliveryTrackingController {
         Order order = getOrder(orderId);
 
         boolean allowed = "ADMIN".equals(role)
-                || orgId.equals(order.getBuyerOrgId())
-                || orgId.equals(order.getDistributorOrgId())
+                || Objects.equals(orgId, order.getBuyerOrgId())
+                || Objects.equals(orgId, order.getDistributorOrgId())
                 || ("6b16f712a235e775c48c0526".equals(orgId)
                     && "demo-org-001".equals(order.getDistributorOrgId()));
         if (!allowed) {

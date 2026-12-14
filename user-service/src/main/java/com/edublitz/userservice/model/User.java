@@ -45,6 +45,10 @@ public class User {
 
     private boolean active;
 
+    // Provisioned drivers must replace their temporary password before using the platform.
+    @Builder.Default
+    private boolean mustChangePassword = false;
+
     @Builder.Default
     private boolean emailVerified = false;
 

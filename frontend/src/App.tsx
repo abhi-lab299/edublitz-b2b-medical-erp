@@ -1,8 +1,9 @@
-import { Routes, Route, Navigate } from 'react-router-dom'
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { useAuthStore } from './store/authStore'
 import LoginPage from './pages/auth/LoginPage'
 import RegisterPage from './pages/auth/RegisterPage'
 import ForgotPasswordPage from './pages/auth/ForgotPasswordPage'
+import ForcePasswordChangePage from './pages/auth/ForcePasswordChangePage'
 import ProfileSettingsPage from './pages/ProfileSettingsPage'
 import AdminDashboard from './pages/auth/admin/AdminDashboard'
 import DistributorDashboard from './pages/distributor/DistributorDashboard'
@@ -20,7 +21,16 @@ import NotFoundPage from './pages/NotFoundPage'
 
 function PrivateRoute({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
-  return isAuthenticated ? <>{children}</> : <Navigate to="/login" replace />
+  const user = useAuthStore((s) => s.user)
+  const location = useLocation()
+  if (!isAuthenticated) return <Navigate to="/login" replace />
+  if (user?.mustChangePassword && location.pathname !== '/force-password-change') {
+    return <Navigate to="/force-password-change" replace />
+  }
+  if (!user?.mustChangePassword && location.pathname === '/force-password-change') {
+    return <Navigate to="/dashboard" replace />
+  }
+  return <>{children}</>
 }
 
 function RoleRoute({ role, children }: { role: string | string[]; children: React.ReactNode }) {
@@ -47,6 +57,7 @@ export default function App() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/force-password-change" element={<PrivateRoute><ForcePasswordChangePage /></PrivateRoute>} />
 
       {/* Protected routes */}
       <Route

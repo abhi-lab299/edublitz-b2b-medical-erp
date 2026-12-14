@@ -1,6 +1,7 @@
 package com.edublitz.orderservice.controller;
 
 import com.edublitz.orderservice.dto.CreateOrderRequest;
+import com.edublitz.orderservice.dto.RecordPaymentRequest;
 import com.edublitz.orderservice.model.Order;
 import com.edublitz.orderservice.security.JwtService;
 import com.edublitz.orderservice.service.OrderService;
@@ -249,16 +250,17 @@ public class OrderController {
     @PreAuthorize("hasAnyRole('DISTRIBUTOR', 'ADMIN')")
     public ResponseEntity<Order> recordPayment(
             @PathVariable String id,
-            @RequestBody Map<String, BigDecimal> body,
+            @Valid @RequestBody RecordPaymentRequest body,
             HttpServletRequest request) {
         String token = extractToken(request);
         String role = normalizedRole(jwtService.extractRole(token));
         String orgId = jwtService.extractOrgId(token);
+        String userId = jwtService.extractUserId(token);
         Order order = orderService.getOrder(id);
         if (!"ADMIN".equals(role) && !("DISTRIBUTOR".equals(role) && isOwnDistributor(orgId, order))) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
-        return ResponseEntity.ok(orderService.recordPayment(id, body.get("amount")));
+        return ResponseEntity.ok(orderService.recordPayment(id, body, userId));
     }
 
     @GetMapping("/{id}/invoice/pdf")

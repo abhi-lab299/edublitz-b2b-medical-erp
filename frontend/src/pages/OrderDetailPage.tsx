@@ -516,7 +516,11 @@ export default function OrderDetailPage() {
         )}
       </div>
 
-      <DeliveryTrackingPanel orderId={id!} orderStatus={order.status} />
+      <DeliveryTrackingPanel
+        orderId={id!}
+        orderStatus={order.status}
+        canShareGps={user?.role === 'ADMIN' || order.assignedDriverUserId === user?.id || order.dispatchedByUserId === user?.id}
+      />
 
       {/* Order information and invoice */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

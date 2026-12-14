@@ -9,6 +9,7 @@ export interface User {
   role: UserRole
   organizationId: string
   active: boolean
+  mustChangePassword?: boolean
   createdAt: string
   lastLoginAt?: string
 }

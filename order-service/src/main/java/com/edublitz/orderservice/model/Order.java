@@ -59,6 +59,7 @@ public class Order {
     private String approvedByUserId;
     private Instant approvedAt;
 
+    private String assignedDriverUserId;
     private String dispatchedByUserId;
     private Instant dispatchedAt;
     private String trackingNumber;

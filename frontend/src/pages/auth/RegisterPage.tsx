@@ -6,7 +6,6 @@ import { z } from 'zod'
 import toast from 'react-hot-toast'
 import { Activity } from 'lucide-react'
 import { authApi } from '../../api/auth'
-import { useAuthStore } from '../../store/authStore'
 
 const schema = z.object({
   firstName: z.string().min(1, 'First name is required'),
@@ -22,8 +21,9 @@ type FormData = z.infer<typeof schema>
 
 export default function RegisterPage() {
   const navigate = useNavigate()
-  const login = useAuthStore((s) => s.login)
   const [loading, setLoading] = useState(false)
+  const [pendingEmail, setPendingEmail] = useState('')
+  const [otp, setOtp] = useState('')
 
   const { register, handleSubmit, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema),
@@ -33,10 +33,10 @@ export default function RegisterPage() {
   const onSubmit = async (data: FormData) => {
     setLoading(true)
     try {
-      const res = await authApi.register(data)
-      login(res.user, res.accessToken, res.refreshToken)
-      toast.success('Account created successfully!')
-      navigate('/dashboard')
+      await authApi.register(data)
+      await authApi.sendVerificationOtp(data.email)
+      setPendingEmail(data.email.trim().toLowerCase())
+      toast.success('Account created. Check your email for the verification code.')
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { detail?: string } } })
         ?.response?.data?.detail ?? 'Registration failed'
@@ -44,6 +44,19 @@ export default function RegisterPage() {
     } finally {
       setLoading(false)
     }
+  }
+
+  const verify = async () => {
+    if (!/^\\d{6}$/.test(otp)) { toast.error('Enter the 6-digit OTP'); return }
+    setLoading(true)
+    try {
+      await authApi.verifyEmail(pendingEmail, otp)
+      toast.success('Email verified. You can now sign in.')
+      navigate('/login')
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ?? 'Verification failed'
+      toast.error(msg)
+    } finally { setLoading(false) }
   }
 
   return (
@@ -58,9 +71,16 @@ export default function RegisterPage() {
         </div>
 
         <div className="bg-white rounded-2xl shadow-xl p-8">
-          <h2 className="text-xl font-semibold text-gray-900 mb-6">Create account</h2>
+          <h2 className="text-xl font-semibold text-gray-900 mb-6">{pendingEmail ? 'Verify your email' : 'Create account'}</h2>
 
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+          {pendingEmail ? (
+            <div className="space-y-4">
+              <p className="text-sm text-gray-600">Enter the 6-digit code sent to <strong>{pendingEmail}</strong>.</p>
+              <input value={otp} onChange={e => setOtp(e.target.value.replace(/\\D/g, '').slice(0, 6))} inputMode="numeric" maxLength={6} className="form-input tracking-[0.4em] text-center text-xl" placeholder="000000" />
+              <button type="button" onClick={verify} disabled={loading} className="btn-primary w-full py-3">{loading ? 'Verifying…' : 'Verify email'}</button>
+              <button type="button" onClick={async () => { setLoading(true); try { await authApi.sendVerificationOtp(pendingEmail); toast.success('A new code has been sent') } catch { toast.error('Could not resend code') } finally { setLoading(false) } }} disabled={loading} className="w-full text-sm text-blue-600">Resend code</button>
+            </div>
+          ) : <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="form-label">First name</label>
@@ -114,7 +134,7 @@ export default function RegisterPage() {
             <button type="submit" disabled={loading} className="btn-primary w-full py-3">
               {loading ? 'Creating account…' : 'Create account'}
             </button>
-          </form>
+          </form>}
 
           <p className="mt-6 text-center text-sm text-gray-600">
             Already have an account?{' '}

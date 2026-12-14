@@ -326,7 +326,7 @@ export default function OrderDetailPage() {
         </div>
       )}
 
-      {isDistributor && order.status === 'APPROVED' && (
+      {user?.role === 'DISTRIBUTOR' && order.status === 'APPROVED' && (
         <div className="flex flex-wrap items-center gap-3">
           {!order.assignedDriverUserId ? (
             <button

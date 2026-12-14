@@ -18,6 +18,7 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
@@ -39,12 +40,12 @@ public class OrderController {
     private final JwtService jwtService;
     private final InvoicePdfService invoicePdfService;
 
-    // Legacy distributor ID mapping
-    private static final String DISTRIBUTOR_ORG_ID =
-            "6b16f712a235e775c48c0526";
+    // Optional compatibility mapping for records created before organization IDs were normalized.
+    @Value("${legacy.distributor-org-id:}")
+    private String legacyDistributorOrgId;
 
-    private static final String LEGACY_DISTRIBUTOR_ID =
-            "demo-org-001";
+    @Value("${legacy.distributor-id:}")
+    private String legacyDistributorId;
 
     @PostMapping
     @PreAuthorize("hasRole('HOSPITAL')")
@@ -114,10 +115,9 @@ public class OrderController {
         String token = extractToken(httpRequest);
         String orgId = jwtService.extractOrgId(token);
 
-        // Map current organization ID to existing legacy distributor ID
-        String distributorId = orgId.equals(DISTRIBUTOR_ORG_ID)
-                ? LEGACY_DISTRIBUTOR_ID
-                : orgId;
+        // Apply the legacy bridge only when both IDs are explicitly configured.
+        String distributorId = legacyMappingEnabled() && legacyDistributorOrgId.equals(orgId)
+                ? legacyDistributorId : orgId;
 
         return ResponseEntity.ok(
                 orderService.getOrdersByDistributor(
@@ -323,8 +323,13 @@ public class OrderController {
 
     private boolean isOwnDistributor(String orgId, Order order) {
         return orgId != null && (orgId.equals(order.getDistributorOrgId())
-                || (DISTRIBUTOR_ORG_ID.equals(orgId)
-                && LEGACY_DISTRIBUTOR_ID.equals(order.getDistributorOrgId())));
+                || (legacyMappingEnabled() && legacyDistributorOrgId.equals(orgId)
+                && legacyDistributorId.equals(order.getDistributorOrgId())));
+    }
+
+    private boolean legacyMappingEnabled() {
+        return legacyDistributorOrgId != null && !legacyDistributorOrgId.isBlank()
+                && legacyDistributorId != null && !legacyDistributorId.isBlank();
     }
 
     private String normalizedRole(String role) {

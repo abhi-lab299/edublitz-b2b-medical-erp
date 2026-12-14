@@ -85,6 +85,12 @@ export const ordersApi = {
       params: { page, size },
     }).then(r => r.data),
 
+  getAssignedDriverOrders: (page = 0) =>
+    orderApi.get<PageResponse<Order>>('/driver/orders', { params: { page, size: 50 } }).then(r => r.data),
+
+  getAvailableDriverOrders: (page = 0) =>
+    orderApi.get<PageResponse<Order>>('/driver/available', { params: { page, size: 50 } }).then(r => r.data),
+
   claimDelivery: (id: string) =>
     orderApi.post<Order>(`/orders/${id}/driver/claim`).then(r => r.data),
 

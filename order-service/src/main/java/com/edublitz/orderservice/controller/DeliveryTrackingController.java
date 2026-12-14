@@ -52,7 +52,9 @@ public class DeliveryTrackingController {
         }
         // Until a separate driver account/assignment module is added, the user who dispatches
         // the order is the authorized person/device that can publish its GPS updates.
-        if (!"ADMIN".equals(role) && !Objects.equals(userId, order.getDispatchedByUserId())) {
+        if (!"ADMIN".equals(role)
+                && !Objects.equals(userId, order.getDispatchedByUserId())
+                && !Objects.equals(userId, order.getAssignedDriverUserId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the user who dispatched this order can share its GPS location");
         }
         if (order.getStatus() != Order.OrderStatus.DISPATCHED) {

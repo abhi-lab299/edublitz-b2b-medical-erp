@@ -31,6 +31,7 @@ import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -280,6 +281,11 @@ public class ProductService {
                 && item.getExpiryDate() != null && item.getExpiryDate().isBefore(LocalDate.now())) {
             throw new BadRequestException("Expired medicines cannot be restocked; choose QUARANTINE");
         }
+        if (request.getCondition() == MedicineReturn.ReturnCondition.RESTOCKABLE
+                && (item.getStatus() == InventoryItem.StockStatus.QUARANTINED
+                || item.getStatus() == InventoryItem.StockStatus.EXPIRED)) {
+            throw new BadRequestException("A quarantined or expired batch cannot be restored to sellable stock");
+        }
 
         int before = item.getQuantityAvailable();
         item.setQuantityAvailable(before + request.getQuantity());
@@ -343,6 +349,27 @@ public class ProductService {
         LocalDate cutoff = LocalDate.now().plusDays(daysAhead);
 
         return inventoryRepository.findExpiringBefore(cutoff);
+    }
+
+    /**
+     * Mark batches as expired once their expiry date has passed.
+     * Quarantined batches retain their quarantine state for audit purposes.
+     */
+    @Scheduled(cron = "0 0 1 * * *")
+    public void markExpiredInventory() {
+        LocalDate today = LocalDate.now();
+        Query query = Query.query(
+                Criteria.where("expiryDate").lt(today)
+                        .and("status").nin(
+                                InventoryItem.StockStatus.EXPIRED.name(),
+                                InventoryItem.StockStatus.QUARANTINED.name()
+                        )
+        );
+        Update update = new Update().set("status", InventoryItem.StockStatus.EXPIRED.name());
+        long modified = mongoTemplate.updateMulti(query, update, InventoryItem.class).getModifiedCount();
+        if (modified > 0) {
+            log.info("Marked {} inventory batches as expired", modified);
+        }
     }
 
     // --------------------------------------------------

@@ -109,6 +109,8 @@ export interface Order {
   distributorOrgName?: string
   createdByUserId: string
   createdByEmail: string
+  assignedDriverUserId?: string
+  dispatchedByUserId?: string
   items: OrderItem[]
   status: OrderStatus
   subtotal: number

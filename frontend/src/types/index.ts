@@ -1,4 +1,4 @@
-export type UserRole = 'ADMIN' | 'DISTRIBUTOR' | 'HOSPITAL'
+export type UserRole = 'ADMIN' | 'DISTRIBUTOR' | 'HOSPITAL' | 'DRIVER'
 
 export interface User {
   id: string

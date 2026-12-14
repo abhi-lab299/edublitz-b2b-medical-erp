@@ -105,6 +105,11 @@ public class DriverManagementController {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Driver belongs to another organization");
         }
         driver.setActive(active);
+        // Revoke the stored refresh token when access is disabled so the
+        // driver cannot silently obtain a fresh access token after deactivation.
+        if (!active) {
+            driver.setRefreshToken(null);
+        }
         return toResponse(userRepository.save(driver));
     }
 

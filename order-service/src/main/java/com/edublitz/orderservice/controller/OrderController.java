@@ -135,7 +135,7 @@ public class OrderController {
     ) {
         String token = extractToken(httpRequest);
         String userId = jwtService.extractUserId(token);
-        assertDistributorAccess(orderService.getOrder(id), request);
+        assertDistributorAccess(orderService.getOrder(id), httpRequest);
 
         return ResponseEntity.ok(
                 orderService.approveOrder(id, userId, token)
@@ -201,6 +201,7 @@ public class OrderController {
     }
 
     @PatchMapping("/{id}/cancel")
+    @PreAuthorize("hasAnyRole('HOSPITAL', 'ADMIN')")
     @Operation(summary = "Cancel an order")
     public ResponseEntity<Order> cancel(
             @PathVariable String id,
@@ -238,12 +239,10 @@ public class OrderController {
             @RequestBody Map<String, BigDecimal> body,
             HttpServletRequest request) {
         String token = extractToken(request);
-        String role = jwtService.extractRole(token);
+        String role = normalizedRole(jwtService.extractRole(token));
         String orgId = jwtService.extractOrgId(token);
         Order order = orderService.getOrder(id);
-        boolean ownDistributor = orgId != null && (orgId.equals(order.getDistributorOrgId())
-                || (DISTRIBUTOR_ORG_ID.equals(orgId) && LEGACY_DISTRIBUTOR_ID.equals(order.getDistributorOrgId())));
-        if (!"ADMIN".equals(role) && !ownDistributor) {
+        if (!"ADMIN".equals(role) && !("DISTRIBUTOR".equals(role) && isOwnDistributor(orgId, order))) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
         return ResponseEntity.ok(orderService.recordPayment(id, body.get("amount")));
@@ -254,13 +253,12 @@ public class OrderController {
             @PathVariable String id,
             HttpServletRequest request) {
         String token = extractToken(request);
-        String role = jwtService.extractRole(token);
+        String role = normalizedRole(jwtService.extractRole(token));
         String orgId = jwtService.extractOrgId(token);
         Order order = orderService.getOrder(id);
         boolean allowed = "ADMIN".equals(role)
-                || (orgId != null && (orgId.equals(order.getBuyerOrgId())
-                || orgId.equals(order.getDistributorOrgId())
-                || (DISTRIBUTOR_ORG_ID.equals(orgId) && LEGACY_DISTRIBUTOR_ID.equals(order.getDistributorOrgId()))));
+                || ("HOSPITAL".equals(role) && orgId != null && orgId.equals(order.getBuyerOrgId()))
+                || ("DISTRIBUTOR".equals(role) && isOwnDistributor(orgId, order));
         if (!allowed) return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         if (order.getInvoice() == null) return ResponseEntity.status(HttpStatus.CONFLICT).build();
         byte[] pdf = invoicePdfService.generate(order);

@@ -41,7 +41,9 @@ public class JwtService {
 
     public boolean isPasswordChangeRequired(String token) {
         Boolean required = extractClaim(token, claims -> claims.get("mustChangePassword", Boolean.class));
-        return Boolean.TRUE.equals(required);
+        String role = extractRole(token);
+        // Legacy driver tokens predate the claim and must re-authenticate after migration.
+        return Boolean.TRUE.equals(required) || (required == null && "DRIVER".equalsIgnoreCase(role));
     }
 
     public <T> T extractClaim(String token, Function<Claims, T> claimsResolver) {

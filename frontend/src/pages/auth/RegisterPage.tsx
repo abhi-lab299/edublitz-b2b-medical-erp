@@ -34,12 +34,12 @@ export default function RegisterPage() {
     setLoading(true)
     try {
       await authApi.register(data)
-      await authApi.sendVerificationOtp(data.email)
       setPendingEmail(data.email.trim().toLowerCase())
+      await authApi.sendVerificationOtp(data.email)
       toast.success('Account created. Check your email for the verification code.')
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { detail?: string } } })
-        ?.response?.data?.detail ?? 'Registration failed'
+        ?.response?.data?.detail ?? (pendingEmail ? 'Account created, but the OTP could not be sent. Use Resend code.' : 'Registration failed')
       toast.error(msg)
     } finally {
       setLoading(false)

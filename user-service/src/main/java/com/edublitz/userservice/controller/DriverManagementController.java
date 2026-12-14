@@ -68,6 +68,7 @@ public class DriverManagementController {
                 .active(true)
                 .emailVerified(true)
                 .emailVerificationPending(false)
+                .mustChangePassword(true)
                 .build();
         return toResponse(userRepository.save(driver));
     }
@@ -117,7 +118,8 @@ public class DriverManagementController {
         return UserResponse.builder().id(user.getId()).email(user.getEmail())
                 .firstName(user.getFirstName()).lastName(user.getLastName()).phone(user.getPhone())
                 .role(user.getRole()).organizationId(user.getOrganizationId())
-                .active(user.isActive()).createdAt(user.getCreatedAt())
+                .active(user.isActive()).mustChangePassword(user.isMustChangePassword())
+                .createdAt(user.getCreatedAt())
                 .lastLoginAt(user.getLastLoginAt()).build();
     }
 

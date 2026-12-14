@@ -156,5 +156,19 @@ public class Order {
         private String paymentStatus;
         private BigDecimal amountPaid;
         private BigDecimal balanceDue;
+        private List<PaymentEntry> paymentHistory;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class PaymentEntry {
+        private BigDecimal amount;
+        private String paymentMethod;
+        private String referenceNumber;
+        private String notes;
+        private String recordedByUserId;
+        private Instant recordedAt;
     }
 }

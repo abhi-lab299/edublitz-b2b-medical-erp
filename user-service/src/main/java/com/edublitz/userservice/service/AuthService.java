@@ -67,6 +67,17 @@ public class AuthService {
             throw new BadRequestException("Organization is not active");
         }
 
+        // A public registration request must not assign a role that conflicts
+        // with the organization type (for example, a distributor role in a hospital).
+        if (request.getRole() == User.Role.HOSPITAL
+                && org.getType() != Organization.OrganizationType.HOSPITAL) {
+            throw new BadRequestException("Hospital accounts must belong to a hospital organization");
+        }
+        if (request.getRole() == User.Role.DISTRIBUTOR
+                && org.getType() != Organization.OrganizationType.DISTRIBUTOR) {
+            throw new BadRequestException("Distributor accounts must belong to a distributor organization");
+        }
+
         User user = User.builder()
                 .email(normalizedEmail)
                 .password(passwordEncoder.encode(request.getPassword()))

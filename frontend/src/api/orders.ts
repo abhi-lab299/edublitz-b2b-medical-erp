@@ -28,8 +28,8 @@ export const ordersApi = {
   }) =>
     orderApi.post<DeliveryLocationPoint>(`/orders/${orderId}/tracking/locations`, location).then(r => r.data),
 
-  recordPayment: (id: string, amount: number) =>
-    orderApi.patch<Order>(`/orders/${id}/payments`, { amount }).then(r => r.data),
+  recordPayment: (id: string, payment: { amount: number; paymentMethod: string; referenceNumber?: string; notes?: string }) =>
+    orderApi.patch<Order>(`/orders/${id}/payments`, payment).then(r => r.data),
 
   downloadInvoice: (id: string) =>
     orderApi.get(`/orders/${id}/invoice/pdf`, { responseType: 'blob' }).then(r => r.data),

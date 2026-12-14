@@ -7,6 +7,7 @@ import ProfileSettingsPage from './pages/ProfileSettingsPage'
 import AdminDashboard from './pages/auth/admin/AdminDashboard'
 import DistributorDashboard from './pages/distributor/DistributorDashboard'
 import HospitalDashboard from './pages/hospital/HospitalDashboard'
+import DriverDashboard from './pages/driver/DriverDashboard'
 import ProductsPage from './pages/ProductsPage'
 import InventoryPage from './pages/hospital/InventoryPage'
 import InventoryReturnsPage from './pages/InventoryReturnsPage'
@@ -33,6 +34,7 @@ function DashboardRedirect() {
   if (!user) return <Navigate to="/login" replace />
   if (user.role === 'ADMIN') return <Navigate to="/admin" replace />
   if (user.role === 'DISTRIBUTOR') return <Navigate to="/distributor" replace />
+  if (user.role === 'DRIVER') return <Navigate to="/driver" replace />
   return <Navigate to="/hospital" replace />
 }
 

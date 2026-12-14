@@ -105,13 +105,18 @@ public class ProductController {
     }
 
     @GetMapping("/{id}/inventory")
+    @PreAuthorize("hasAnyRole('ADMIN', 'DISTRIBUTOR')")
     @Operation(summary = "Get product inventory")
     public ResponseEntity<List<InventoryItem>> getInventory(
-            @PathVariable String id) {
-
-        return ResponseEntity.ok(
-                productService.getInventoryForProduct(id)
-        );
+            @PathVariable String id, HttpServletRequest request) {
+        Product product = productService.getProductById(id);
+        String token = bearerToken(request);
+        String role = normalizedRole(jwtService.extractRole(token));
+        String orgId = jwtService.extractOrgId(token);
+        if (!"ADMIN".equals(role) && (orgId == null || !orgId.equals(product.getDistributorId()))) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+        return ResponseEntity.ok(productService.getInventoryForProduct(id));
     }
 
     @GetMapping("/inventory/low-stock")
@@ -154,7 +159,7 @@ public class ProductController {
         String token = bearerToken(httpRequest);
         String orgId = jwtService.extractOrgId(token);
         String user = jwtService.extractUsername(token);
-        String role = jwtService.extractRole(token);
+        String role = normalizedRole(jwtService.extractRole(token));
         InventoryItem batch = productService.getInventoryBatch(request.getInventoryItemId());
         if (!"ADMIN".equals(role) && (orgId == null || !orgId.equals(batch.getDistributorId()))) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
@@ -167,7 +172,7 @@ public class ProductController {
     @PreAuthorize("hasAnyRole('ADMIN', 'DISTRIBUTOR')")
     public ResponseEntity<List<MedicineReturn>> getReturns(HttpServletRequest httpRequest) {
         String token = bearerToken(httpRequest);
-        String role = jwtService.extractRole(token);
+        String role = normalizedRole(jwtService.extractRole(token));
         String orgId = jwtService.extractOrgId(token);
         return ResponseEntity.ok(productService.getReturns(orgId, "ADMIN".equals(role)));
     }
@@ -176,7 +181,7 @@ public class ProductController {
     @PreAuthorize("hasAnyRole('ADMIN', 'DISTRIBUTOR')")
     public ResponseEntity<List<InventoryAuditLog>> getInventoryAudit(HttpServletRequest httpRequest) {
         String token = bearerToken(httpRequest);
-        String role = jwtService.extractRole(token);
+        String role = normalizedRole(jwtService.extractRole(token));
         String orgId = jwtService.extractOrgId(token);
         return ResponseEntity.ok(productService.getInventoryAudit(orgId, "ADMIN".equals(role)));
     }

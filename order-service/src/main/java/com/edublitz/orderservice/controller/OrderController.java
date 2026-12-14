@@ -299,8 +299,7 @@ public class OrderController {
         String role = normalizedRole(jwtService.extractRole(token));
         if ("ADMIN".equals(role)) return;
         String orgId = jwtService.extractOrgId(token);
-        boolean driverOwnsOrg = "DRIVER".equals(role) && orgId != null
-                && orgId.equals(order.getDistributorOrgId());
+        boolean driverOwnsOrg = "DRIVER".equals(role) && isOwnDistributor(orgId, order);
         if (!driverOwnsOrg && (!"DISTRIBUTOR".equals(role) || !isOwnDistributor(orgId, order))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "This order does not belong to your distributor organization");

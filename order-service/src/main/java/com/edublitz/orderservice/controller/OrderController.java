@@ -25,6 +25,7 @@ import java.util.Map;
 import java.math.BigDecimal;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/orders")
@@ -70,17 +71,20 @@ public class OrderController {
 
     @GetMapping("/{id}")
     @Operation(summary = "Get order by ID")
-    public ResponseEntity<Order> getById(@PathVariable String id) {
-        return ResponseEntity.ok(orderService.getOrder(id));
+    public ResponseEntity<Order> getById(@PathVariable String id, HttpServletRequest request) {
+        Order order = orderService.getOrder(id);
+        assertOrderPartyAccess(order, request);
+        return ResponseEntity.ok(order);
     }
 
     @GetMapping("/number/{orderNumber}")
     public ResponseEntity<Order> getByNumber(
-            @PathVariable String orderNumber
+            @PathVariable String orderNumber,
+            HttpServletRequest request
     ) {
-        return ResponseEntity.ok(
-                orderService.getOrderByNumber(orderNumber)
-        );
+        Order order = orderService.getOrderByNumber(orderNumber);
+        assertOrderPartyAccess(order, request);
+        return ResponseEntity.ok(order);
     }
 
     @GetMapping("/my")
@@ -131,6 +135,7 @@ public class OrderController {
     ) {
         String token = extractToken(httpRequest);
         String userId = jwtService.extractUserId(token);
+        assertDistributorAccess(orderService.getOrder(id), request);
 
         return ResponseEntity.ok(
                 orderService.approveOrder(id, userId, token)
@@ -147,6 +152,7 @@ public class OrderController {
     ) {
         String token = extractToken(httpRequest);
         String userId = jwtService.extractUserId(token);
+        assertDistributorAccess(orderService.getOrder(id), httpRequest);
 
         return ResponseEntity.ok(
                 orderService.rejectOrder(
@@ -167,6 +173,7 @@ public class OrderController {
     ) {
         String token = extractToken(httpRequest);
         String userId = jwtService.extractUserId(token);
+        assertDistributorAccess(orderService.getOrder(id), httpRequest);
 
         return ResponseEntity.ok(
                 orderService.dispatchOrder(
@@ -186,6 +193,7 @@ public class OrderController {
     ) {
         String token = extractToken(httpRequest);
         String userId = jwtService.extractUserId(token);
+        assertHospitalBuyerAccess(orderService.getOrder(id), httpRequest);
 
         return ResponseEntity.ok(
                 orderService.confirmDelivery(id, userId)
@@ -200,6 +208,7 @@ public class OrderController {
     ) {
         String token = extractToken(httpRequest);
         String userId = jwtService.extractUserId(token);
+        assertHospitalBuyerAccess(orderService.getOrder(id), httpRequest);
 
         return ResponseEntity.ok(
                 orderService.cancelOrder(id, userId, token)
@@ -215,6 +224,7 @@ public class OrderController {
     ) {
         String token = extractToken(httpRequest);
         String orgId = jwtService.extractOrgId(token);
+        assertHospitalBuyerAccess(orderService.getOrder(id), httpRequest);
 
         orderService.deletePendingOrder(id, orgId);
 
@@ -258,6 +268,51 @@ public class OrderController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + order.getInvoice().getInvoiceNumber() + ".pdf")
                 .contentType(MediaType.APPLICATION_PDF)
                 .body(pdf);
+    }
+
+    private void assertOrderPartyAccess(Order order, HttpServletRequest request) {
+        String role = normalizedRole(jwtService.extractRole(extractToken(request)));
+        if ("ADMIN".equals(role)) return;
+        String orgId = jwtService.extractOrgId(extractToken(request));
+        boolean hospital = "HOSPITAL".equals(role) && orgId != null
+                && orgId.equals(order.getBuyerOrgId());
+        boolean distributor = "DISTRIBUTOR".equals(role) && isOwnDistributor(orgId, order);
+        if (!hospital && !distributor) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "You are not allowed to access this order");
+        }
+    }
+
+    private void assertDistributorAccess(Order order, HttpServletRequest request) {
+        String token = extractToken(request);
+        String role = normalizedRole(jwtService.extractRole(token));
+        if ("ADMIN".equals(role)) return;
+        String orgId = jwtService.extractOrgId(token);
+        if (!"DISTRIBUTOR".equals(role) || !isOwnDistributor(orgId, order)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "This order does not belong to your distributor organization");
+        }
+    }
+
+    private void assertHospitalBuyerAccess(Order order, HttpServletRequest request) {
+        String token = extractToken(request);
+        String role = normalizedRole(jwtService.extractRole(token));
+        if ("ADMIN".equals(role)) return;
+        String orgId = jwtService.extractOrgId(token);
+        if (!"HOSPITAL".equals(role) || orgId == null || !orgId.equals(order.getBuyerOrgId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "You are not allowed to modify this order");
+        }
+    }
+
+    private boolean isOwnDistributor(String orgId, Order order) {
+        return orgId != null && (orgId.equals(order.getDistributorOrgId())
+                || (DISTRIBUTOR_ORG_ID.equals(orgId)
+                && LEGACY_DISTRIBUTOR_ID.equals(order.getDistributorOrgId())));
+    }
+
+    private String normalizedRole(String role) {
+        return role == null ? "" : role.replace("ROLE_", "");
     }
 
     private String extractToken(HttpServletRequest request) {

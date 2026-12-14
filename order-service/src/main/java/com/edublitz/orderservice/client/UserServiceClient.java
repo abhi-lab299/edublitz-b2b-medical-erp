@@ -10,6 +10,7 @@ import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 import java.util.Map;
+import java.time.Duration;
 
 @Slf4j
 @Component
@@ -31,7 +32,7 @@ public class UserServiceClient {
                     .onStatus(status -> status == HttpStatus.NOT_FOUND,
                             response -> Mono.error(new RuntimeException("Organization not found")))
                     .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {})
-                    .block();
+                    .block(Duration.ofSeconds(3));
             Object email = organization == null ? null : organization.get("contactEmail");
             return email == null ? null : email.toString();
         } catch (Exception ex) {

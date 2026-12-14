@@ -5,9 +5,10 @@ import { ordersApi } from '../api/orders'
 import { useAuthStore } from '../store/authStore'
 import toast from 'react-hot-toast'
 
-export default function DeliveryTrackingPanel({ orderId, orderStatus }: {
+export default function DeliveryTrackingPanel({ orderId, orderStatus, canShareGps }: {
   orderId: string
   orderStatus: string
+  canShareGps: boolean
 }) {
   const role = useAuthStore(s => s.user?.role)
   const queryClient = useQueryClient()
@@ -87,7 +88,7 @@ export default function DeliveryTrackingPanel({ orderId, orderStatus }: {
         <h3 className="font-semibold text-gray-900 flex items-center gap-2"><MapPin className="w-5 h-5 text-blue-600" /> Live Delivery Tracking</h3>
         <p className="text-xs text-gray-500 mt-1">Location updates refresh automatically every 10 seconds.</p>
       </div>
-      {role === 'DISTRIBUTOR' && orderStatus === 'DISPATCHED' && (
+      {canShareGps && role !== 'HOSPITAL' && orderStatus === 'DISPATCHED' && (
         <button onClick={sharing ? stopSharing : startSharing} className={sharing ? 'btn-danger flex items-center gap-2' : 'btn-primary flex items-center gap-2'}>
           {sharing ? <Radio className="w-4 h-4" /> : <RadioTower className="w-4 h-4" />}
           {sharing ? 'Stop GPS Sharing' : 'Start GPS Sharing'}
@@ -95,7 +96,7 @@ export default function DeliveryTrackingPanel({ orderId, orderStatus }: {
       )}
     </div>
     {gpsError && <p className="rounded-lg bg-red-50 border border-red-200 p-3 text-sm text-red-700">{gpsError}</p>}
-    {role === 'DISTRIBUTOR' && lastSent && <p className="text-xs text-green-700">Last GPS update sent: {lastSent}</p>}
+    {canShareGps && lastSent && <p className="text-xs text-green-700">Last GPS update sent: {lastSent}</p>}
     {latest ? <>
       <div className="h-72 overflow-hidden rounded-lg border">
         <iframe title="Delivery location map" src={mapUrl} className="w-full h-full border-0" loading="lazy" />

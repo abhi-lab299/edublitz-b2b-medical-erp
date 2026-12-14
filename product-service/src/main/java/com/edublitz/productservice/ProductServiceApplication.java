@@ -2,6 +2,7 @@ package com.edublitz.productservice;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.data.mongodb.config.EnableMongoAuditing;
 
 /**
@@ -9,6 +10,7 @@ import org.springframework.data.mongodb.config.EnableMongoAuditing;
  * stock tracking, and expiry monitoring for the Medical B2B ERP.
  */
 @SpringBootApplication
+@EnableScheduling
 @EnableMongoAuditing
 public class ProductServiceApplication {
     public static void main(String[] args) {

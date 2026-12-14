@@ -10,6 +10,8 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 /**
  * Sends non-blocking lifecycle emails to the hospital user who placed the order.
@@ -70,27 +72,36 @@ public class OrderNotificationService {
     }
 
     private void send(Order order, String subject, String body) {
-        String recipient = order.getCreatedByEmail();
-        if (recipient == null || recipient.isBlank()) {
-            log.info("Skipping order email for {}: creator email is unavailable",
+        Set<String> recipients = new LinkedHashSet<>();
+        if (order.getCreatedByEmail() != null && !order.getCreatedByEmail().isBlank()) {
+            recipients.add(order.getCreatedByEmail());
+        }
+        if (order.getDistributorContactEmail() != null && !order.getDistributorContactEmail().isBlank()) {
+            recipients.add(order.getDistributorContactEmail());
+        }
+        if (recipients.isEmpty()) {
+            log.info("Skipping order email for {}: no recipient email is available",
                     order.getOrderNumber());
             return;
         }
-        try {
-            SimpleMailMessage message = new SimpleMailMessage();
-            if (fromAddress != null && !fromAddress.isBlank()) {
-                message.setFrom(fromAddress);
+
+        for (String recipient : recipients) {
+            try {
+                SimpleMailMessage message = new SimpleMailMessage();
+                if (fromAddress != null && !fromAddress.isBlank()) {
+                    message.setFrom(fromAddress);
+                }
+                message.setTo(recipient);
+                message.setSubject("[MedFarma] " + subject);
+                message.setText(body + "\n\nOrder: " + order.getOrderNumber()
+                        + "\nMedFarma Medical ERP");
+                mailSender.send(message);
+                log.info("Order notification sent for {} to {}",
+                        order.getOrderNumber(), recipient);
+            } catch (Exception ex) {
+                log.warn("Could not send order notification for {} to {}: {}",
+                        order.getOrderNumber(), recipient, ex.getMessage());
             }
-            message.setTo(recipient);
-            message.setSubject("[MedFarma] " + subject);
-            message.setText(body + "\n\nOrder: " + order.getOrderNumber()
-                    + "\nMedFarma Medical ERP");
-            mailSender.send(message);
-            log.info("Order notification sent for {} to {}",
-                    order.getOrderNumber(), recipient);
-        } catch (Exception ex) {
-            log.warn("Could not send order notification for {}: {}",
-                    order.getOrderNumber(), ex.getMessage());
         }
     }
 

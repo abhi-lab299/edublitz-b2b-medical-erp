@@ -8,6 +8,7 @@ import { useAuthStore } from '../store/authStore'
 import { statusBadge, statusLabel } from '../utils/orderStatus'
 import { formatDistanceToNow } from 'date-fns'
 import type { Product } from '../types'
+import { exportXlsx } from '../utils/xlsxExport'
 
 export default function OrdersPage() {
   const navigate = useNavigate()
@@ -244,36 +245,28 @@ export default function OrdersPage() {
     setUploadStatus('idle')
   }
 
-  const exportOrdersCsv = () => {
+  const exportOrdersXlsx = () => {
     const rows = data?.content ?? []
     if (!rows.length) {
       window.alert('There are no orders on this page to export.')
       return
     }
-    const columns = ['Order Number', 'Buyer Organization', 'Distributor Organization', 'Status', 'Subtotal', 'GST', 'Total', 'Payment Status', 'Amount Paid', 'Balance Due', 'Tracking Number', 'Created At']
-    const escapeCsv = (value: unknown) => {
-      const text = value == null ? '' : String(value)
-      return '"' + text.replace(/"/g, '""') + '"'
-    }
-    const lines = [
-      columns.map(escapeCsv).join(','),
-      ...rows.map(order => [
-        order.orderNumber, order.buyerOrgName ?? order.buyerOrgId,
-        order.distributorOrgName ?? order.distributorOrgId, order.status,
-        order.subtotal, order.gstAmount, order.totalAmount,
-        order.invoice?.paymentStatus, order.invoice?.amountPaid,
-        order.invoice?.balanceDue, order.trackingNumber, order.createdAt
-      ].map(escapeCsv).join(','))
-    ]
-    const blob = new Blob(['\\uFEFF' + lines.join('\\r\\n')], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = 'medfarma-orders-page-' + (page + 1) + '.csv'
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    URL.revokeObjectURL(url)
+    const headers = ['Order Number', 'Buyer Organization', 'Distributor Organization', 'Status', 'Subtotal', 'GST', 'Total', 'Payment Status', 'Amount Paid', 'Balance Due', 'Tracking Number', 'Created At']
+    const values = rows.map(order => [
+      order.orderNumber,
+      order.buyerOrgName ?? order.buyerOrgId,
+      order.distributorOrgName ?? order.distributorOrgId,
+      order.status,
+      order.subtotal,
+      order.gstAmount,
+      order.totalAmount,
+      order.invoice?.paymentStatus ?? '',
+      order.invoice?.amountPaid ?? 0,
+      order.invoice?.balanceDue ?? order.totalAmount,
+      order.trackingNumber ?? '',
+      order.createdAt
+    ])
+    exportXlsx(`medfarma-orders-page-${page + 1}.xlsx`, 'Orders', headers, values)
   }
 
   const formatFileSize = (bytes: number) => {
@@ -301,13 +294,13 @@ export default function OrdersPage() {
 
         <div className="flex items-center gap-2">
           <button
-            onClick={exportOrdersCsv}
+            onClick={exportOrdersXlsx}
             disabled={!data?.content?.length}
             className="btn-secondary flex items-center gap-2 disabled:opacity-40"
-            title="Export orders visible on this page to CSV"
+            title="Export orders visible on this page to Excel"
           >
             <Download className="w-4 h-4" />
-            Export CSV
+            Export Excel
           </button>
           {user?.role === 'HOSPITAL' && (
             <button

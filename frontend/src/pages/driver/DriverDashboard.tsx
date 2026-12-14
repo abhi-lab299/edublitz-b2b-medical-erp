@@ -46,6 +46,10 @@ export default function DriverDashboard() {
       return
     }
     if (sharingOrder) stopLocationSharing(false)
+    if (!window.isSecureContext) {
+      toast.error('Live GPS requires HTTPS. Open MedFarma using its secure HTTPS address.')
+      return
+    }
     if (!navigator.geolocation) {
       toast.error('GPS is not supported by this browser')
       return

@@ -45,7 +45,7 @@ export default function DriverManagementPage() {
         {!drivers.isLoading && (drivers.data?.length ?? 0) === 0 && <p className="text-sm text-gray-500">No drivers created yet.</p>}
         <div className="divide-y divide-gray-100">
           {drivers.data?.map(driver => <div key={driver.id} className="py-3 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3"><UserRound className="w-5 h-5 text-slate-500" /><div><p className="font-medium">{driver.firstName} {driver.lastName}</p><p className="text-xs text-gray-500">{driver.email} {driver.phone ? '· ' + driver.phone : ''}</p></div></div>
+            <div className="flex items-center gap-3"><UserRound className="w-5 h-5 text-slate-500" /><div><p className="font-medium">{driver.firstName} {driver.lastName}</p><p className="text-xs text-gray-500">{driver.email} {driver.phone ? '· ' + driver.phone : ''}</p>{driver.mustChangePassword && <p className="text-xs text-amber-700 mt-1">Temporary password: change required at first sign-in</p>}</div></div>
             <button onClick={() => toggle.mutate({ id: driver.id, active: !driver.active })} className={driver.active ? 'btn-secondary text-xs flex items-center gap-1' : 'btn-primary text-xs flex items-center gap-1'}>{driver.active ? <><UserX className="w-3 h-3" />Deactivate</> : <><UserCheck className="w-3 h-3" />Activate</>}</button>
           </div>)}
         </div>

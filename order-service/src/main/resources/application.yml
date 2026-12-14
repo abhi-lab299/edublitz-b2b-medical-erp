@@ -36,6 +36,12 @@ jwt:
 internal:
   service-token: ${INTERNAL_SERVICE_TOKEN}
 
+# Optional bridge for orders created with the retired distributor organization ID.
+# Keep both values empty unless a deliberate legacy-data migration is required.
+legacy:
+  distributor-org-id: ${LEGACY_DISTRIBUTOR_ORG_ID:}
+  distributor-id: ${LEGACY_DISTRIBUTOR_ID:}
+
 management:
   endpoints:
     web:

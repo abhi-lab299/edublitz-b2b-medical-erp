@@ -5,6 +5,7 @@ import com.edublitz.orderservice.repository.OrderRepository;
 import com.edublitz.orderservice.security.JwtService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
@@ -17,8 +18,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/driver")
 @RequiredArgsConstructor
 public class DriverOrderController {
-    private static final String DISTRIBUTOR_ORG_ID = "6b16f712a235e775c48c0526";
-    private static final String LEGACY_DISTRIBUTOR_ID = "demo-org-001";
+    @Value("${legacy.distributor-org-id:}")
+    private String legacyDistributorOrgId;
+
+    @Value("${legacy.distributor-id:}")
+    private String legacyDistributorId;
 
     private final OrderRepository orderRepository;
     private final JwtService jwtService;
@@ -28,7 +32,8 @@ public class DriverOrderController {
     public Page<Order> availableOrders(HttpServletRequest request,
                                        @PageableDefault(size = 20) Pageable pageable) {
         String orgId = jwtService.extractOrgId(token(request));
-        String distributorId = DISTRIBUTOR_ORG_ID.equals(orgId) ? LEGACY_DISTRIBUTOR_ID : orgId;
+        String distributorId = legacyMappingEnabled() && legacyDistributorOrgId.equals(orgId)
+                ? legacyDistributorId : orgId;
         return orderRepository.findByDistributorOrgIdAndStatusAndAssignedDriverUserIdIsNull(
                 distributorId, Order.OrderStatus.APPROVED, pageable);
     }
@@ -51,6 +56,11 @@ public class DriverOrderController {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This order is not assigned to you");
         }
         return order;
+    }
+
+    private boolean legacyMappingEnabled() {
+        return legacyDistributorOrgId != null && !legacyDistributorOrgId.isBlank()
+                && legacyDistributorId != null && !legacyDistributorId.isBlank();
     }
 
     private String token(HttpServletRequest request) {

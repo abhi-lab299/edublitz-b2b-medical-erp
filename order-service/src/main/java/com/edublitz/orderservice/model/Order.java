@@ -37,6 +37,7 @@ public class Order {
     @Indexed
     private String distributorOrgId;
     private String distributorOrgName;
+    private String distributorContactEmail;
 
     private String createdByUserId;
     private String createdByEmail;

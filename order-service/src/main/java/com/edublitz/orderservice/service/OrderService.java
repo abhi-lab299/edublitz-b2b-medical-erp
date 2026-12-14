@@ -374,6 +374,9 @@ public class OrderService {
         if (current.getStatus() != Order.OrderStatus.APPROVED) {
             throw new BadRequestException("Only approved orders can be claimed for delivery");
         }
+        if (driverUserId.equals(current.getAssignedDriverUserId())) {
+            return current; // Safe retry after a network timeout.
+        }
         throw new BadRequestException("This order has already been claimed by another delivery operator");
     }
 

@@ -320,8 +320,11 @@ public class ProductService {
     }
 
     public List<InventoryItem> getInventoryForProduct(String productId) {
-
         return inventoryRepository.findByProductId(productId);
+    }
+
+    public List<InventoryItem> getAllInventory(String distributorId, boolean admin) {
+        return admin ? inventoryRepository.findAll() : inventoryRepository.findByDistributorId(distributorId);
     }
 
     public List<InventoryItem> getLowStockItems() {

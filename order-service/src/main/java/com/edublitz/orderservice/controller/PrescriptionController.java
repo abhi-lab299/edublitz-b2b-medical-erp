@@ -98,6 +98,7 @@ public class PrescriptionController {
         String token = extractToken(request);
         String orgId = jwtService.extractOrgId(token);
         String role = jwtService.extractRole(token);
+        role = role == null ? "" : role.replace("ROLE_", "");
 
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new ResponseStatusException(

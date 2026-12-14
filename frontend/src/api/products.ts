@@ -60,6 +60,9 @@ export const productsApi = {
   getInventory: (productId: string) =>
     productApi.get<InventoryItem[]>(`/products/${productId}/inventory`).then(r => r.data),
 
+  getAllInventory: () =>
+    productApi.get<InventoryItem[]>('/products/inventory').then(r => r.data),
+
   getLowStock: () =>
     productApi.get<InventoryItem[]>('/products/inventory/low-stock').then(r => r.data),
 

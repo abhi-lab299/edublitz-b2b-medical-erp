@@ -23,10 +23,11 @@ function PrivateRoute({ children }: { children: React.ReactNode }) {
   return isAuthenticated ? <>{children}</> : <Navigate to="/login" replace />
 }
 
-function RoleRoute({ role, children }: { role: string; children: React.ReactNode }) {
+function RoleRoute({ role, children }: { role: string | string[]; children: React.ReactNode }) {
   const user = useAuthStore((s) => s.user)
   if (!user) return <Navigate to="/login" replace />
-  if (user.role !== role) return <Navigate to="/dashboard" replace />
+  const allowedRoles = Array.isArray(role) ? role : [role]
+  if (!allowedRoles.includes(user.role)) return <Navigate to="/dashboard" replace />
   return <>{children}</>
 }
 
@@ -73,6 +74,10 @@ export default function App() {
 
         <Route path="driver" element={
           <RoleRoute role="DRIVER"><DriverDashboard /></RoleRoute>
+        } />
+
+        <Route path="drivers" element={
+          <RoleRoute role={['ADMIN', 'DISTRIBUTOR']}><DriverManagementPage /></RoleRoute>
         } />
 
         <Route path="products" element={<ProductsPage />} />

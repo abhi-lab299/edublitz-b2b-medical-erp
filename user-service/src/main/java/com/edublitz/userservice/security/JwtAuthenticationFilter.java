@@ -1,5 +1,7 @@
 package com.edublitz.userservice.security;
 
+import com.edublitz.userservice.model.User;
+import com.edublitz.userservice.repository.UserRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -18,16 +20,24 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 
 /**
- * Intercepts every request and validates the Bearer JWT token.
- * Populates Spring SecurityContext on successful validation.
+ * Validates Bearer JWTs and restricts provisioned accounts to password setup
+ * until their temporary password has been replaced.
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
+    private static final String PASSWORD_CHANGE_PATH = "/users/me/password";
+
     private final JwtService jwtService;
     private final UserDetailsService userDetailsService;
+    private final UserRepository userRepository;
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        return "OPTIONS".equalsIgnoreCase(request.getMethod());
+    }
 
     @Override
     protected void doFilterInternal(
@@ -35,23 +45,27 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             @NonNull HttpServletResponse response,
             @NonNull FilterChain filterChain
     ) throws ServletException, IOException {
-
         final String authHeader = request.getHeader("Authorization");
-
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
             filterChain.doFilter(request, response);
             return;
         }
 
         final String jwt = authHeader.substring(7);
-
         try {
             final String userEmail = jwtService.extractUsername(jwt);
-
             if (userEmail != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                 UserDetails userDetails = userDetailsService.loadUserByUsername(userEmail);
-
                 if (jwtService.isTokenValid(jwt, userDetails)) {
+                    User user = userRepository.findByEmail(userEmail).orElse(null);
+                    boolean passwordChangeAllowed = "PATCH".equalsIgnoreCase(request.getMethod())
+                            && PASSWORD_CHANGE_PATH.equals(request.getServletPath());
+                    if (user != null && user.isMustChangePassword() && !passwordChangeAllowed) {
+                        response.sendError(HttpServletResponse.SC_FORBIDDEN,
+                                "You must change your temporary password before using MedFarma.");
+                        return;
+                    }
+
                     UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
                             userDetails, null, userDetails.getAuthorities()
                     );
@@ -62,7 +76,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         } catch (Exception e) {
             log.warn("JWT validation failed for request {}: {}", request.getRequestURI(), e.getMessage());
         }
-
         filterChain.doFilter(request, response);
     }
 }

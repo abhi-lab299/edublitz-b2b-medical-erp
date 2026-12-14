@@ -56,6 +56,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         .build();
 
                 if (jwtService.isTokenValid(jwt, userDetails)) {
+                    if (jwtService.isPasswordChangeRequired(jwt)) {
+                        response.sendError(HttpServletResponse.SC_FORBIDDEN,
+                                "You must change your temporary password in the user service before using MedFarma.");
+                        return;
+                    }
                     UsernamePasswordAuthenticationToken authToken =
                             new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
                     authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));

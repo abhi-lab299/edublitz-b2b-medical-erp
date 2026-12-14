@@ -528,26 +528,52 @@ public class OrderService {
     // --------------------------------------------------
 
     public Order recordPayment(String id, BigDecimal amount) {
-        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+        if (amount == null) {
+            throw new BadRequestException("Payment amount is required");
+        }
+        BigDecimal paymentAmount = amount.setScale(2, RoundingMode.HALF_UP);
+        if (paymentAmount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new BadRequestException("Payment amount must be greater than zero");
         }
-        Order order = getOrder(id);
-        if (order.getInvoice() == null) {
+
+        Order current = getOrder(id);
+        if (current.getInvoice() == null) {
             throw new BadRequestException("Invoice is available only after dispatch");
         }
-        Order.Invoice invoice = order.getInvoice();
-        BigDecimal paid = invoice.getAmountPaid() == null ? BigDecimal.ZERO : invoice.getAmountPaid();
-        BigDecimal balance = order.getTotalAmount().subtract(paid);
-        if (amount.compareTo(balance) > 0) {
-            throw new BadRequestException("Payment exceeds outstanding balance: " + balance);
+
+        // Conditional atomic update prevents concurrent requests from overpaying an invoice.
+        Query paymentQuery = Query.query(
+                Criteria.where("_id").is(id)
+                        .and("invoice.balanceDue").gte(paymentAmount)
+        );
+        Update paymentUpdate = new Update()
+                .inc("invoice.amountPaid", paymentAmount)
+                .inc("invoice.balanceDue", paymentAmount.negate())
+                .set("invoice.paymentStatus", "PARTIAL");
+        Order saved = mongoTemplate.findAndModify(
+                paymentQuery,
+                paymentUpdate,
+                FindAndModifyOptions.options().returnNew(true),
+                Order.class
+        );
+
+        if (saved == null) {
+            Order latest = getOrder(id);
+            BigDecimal balance = latest.getInvoice() == null
+                    ? BigDecimal.ZERO
+                    : latest.getInvoice().getBalanceDue();
+            throw new BadRequestException("Payment exceeds the current outstanding balance: " + balance);
         }
-        paid = paid.add(amount).setScale(2, RoundingMode.HALF_UP);
-        invoice.setAmountPaid(paid);
-        invoice.setBalanceDue(order.getTotalAmount().subtract(paid).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP));
-        invoice.setPaymentStatus(invoice.getBalanceDue().compareTo(BigDecimal.ZERO) == 0
-                ? "PAID" : paid.compareTo(BigDecimal.ZERO) > 0 ? "PARTIAL" : "PENDING");
-        Order saved = orderRepository.save(order);
-        orderNotificationService.paymentRecorded(saved, amount);
+
+        if (saved.getInvoice().getBalanceDue().compareTo(BigDecimal.ZERO) <= 0) {
+            Query paidQuery = Query.query(Criteria.where("_id").is(id)
+                    .and("invoice.balanceDue").lte(BigDecimal.ZERO));
+            mongoTemplate.updateFirst(paidQuery,
+                    new Update().set("invoice.paymentStatus", "PAID"), Order.class);
+            saved.getInvoice().setPaymentStatus("PAID");
+        }
+
+        orderNotificationService.paymentRecorded(saved, paymentAmount);
         return saved;
     }
 

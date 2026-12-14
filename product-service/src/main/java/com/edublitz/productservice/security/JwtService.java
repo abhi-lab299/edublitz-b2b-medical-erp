@@ -35,6 +35,11 @@ public class JwtService {
         return extractClaim(token, claims -> claims.get("role", String.class));
     }
 
+    public boolean isPasswordChangeRequired(String token) {
+        Boolean required = extractClaim(token, claims -> claims.get("mustChangePassword", Boolean.class));
+        return Boolean.TRUE.equals(required);
+    }
+
     public <T> T extractClaim(String token, Function<Claims, T> claimsResolver) {
         return claimsResolver.apply(extractAllClaims(token));
     }

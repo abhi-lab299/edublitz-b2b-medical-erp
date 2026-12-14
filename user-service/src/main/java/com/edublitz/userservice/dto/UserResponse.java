@@ -21,6 +21,7 @@ public class UserResponse {
     private User.Role role;
     private String organizationId;
     private boolean active;
+    private boolean mustChangePassword;
     private Instant createdAt;
     private Instant lastLoginAt;
 }

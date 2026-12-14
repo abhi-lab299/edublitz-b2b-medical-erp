@@ -11,6 +11,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.mongodb.core.FindAndModifyOptions;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -30,6 +35,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class OrderService {
 
     private final OrderRepository orderRepository;
+    private final MongoTemplate mongoTemplate;
     private final ProductServiceClient productServiceClient;
     private final UserServiceClient userServiceClient;
     private final OrderNotificationService orderNotificationService;
@@ -348,16 +354,27 @@ public class OrderService {
         if (driverUserId == null || driverUserId.isBlank()) {
             throw new BadRequestException("Authenticated user is required");
         }
-        Order order = getOrder(id);
-        if (order.getStatus() != Order.OrderStatus.APPROVED) {
+
+        // Atomic conditional update prevents two drivers claiming the same order concurrently.
+        Query claimQuery = Query.query(
+                Criteria.where("_id").is(id)
+                        .and("status").is(Order.OrderStatus.APPROVED)
+                        .and("assignedDriverUserId").is(null)
+        );
+        Update claimUpdate = new Update().set("assignedDriverUserId", driverUserId);
+        Order claimed = mongoTemplate.findAndModify(
+                claimQuery,
+                claimUpdate,
+                FindAndModifyOptions.options().returnNew(true),
+                Order.class
+        );
+        if (claimed != null) return claimed;
+
+        Order current = getOrder(id);
+        if (current.getStatus() != Order.OrderStatus.APPROVED) {
             throw new BadRequestException("Only approved orders can be claimed for delivery");
         }
-        if (order.getAssignedDriverUserId() != null
-                && !order.getAssignedDriverUserId().equals(driverUserId)) {
-            throw new BadRequestException("This order is already assigned to another delivery operator");
-        }
-        order.setAssignedDriverUserId(driverUserId);
-        return orderRepository.save(order);
+        throw new BadRequestException("This order has already been claimed by another delivery operator");
     }
 
     // --------------------------------------------------

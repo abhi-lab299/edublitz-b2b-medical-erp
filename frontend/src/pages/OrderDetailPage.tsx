@@ -176,6 +176,15 @@ export default function OrderDetailPage() {
     onError: () => toast.error('Failed to reject order'),
   })
 
+  const claimDeliveryMutation = useMutation({
+    mutationFn: () => ordersApi.claimDelivery(id!),
+    onSuccess: () => {
+      toast.success('You are assigned to deliver this order')
+      invalidate()
+    },
+    onError: () => toast.error('Could not claim this delivery. It may already be assigned.')
+  })
+
   // Dispatch order
   const dispatchMutation = useMutation({
     mutationFn: () => ordersApi.dispatch(id!, `TRK-${Date.now()}`),
@@ -314,6 +323,25 @@ export default function OrderDetailPage() {
             <XCircle className="w-4 h-4" />
             Reject
           </button>
+        </div>
+      )}
+
+      {isDistributor && order.status === 'APPROVED' && (
+        <div className="flex flex-wrap items-center gap-3">
+          {!order.assignedDriverUserId ? (
+            <button
+              onClick={() => claimDeliveryMutation.mutate()}
+              disabled={claimDeliveryMutation.isPending}
+              className="btn-secondary flex items-center gap-2"
+            >
+              <Truck className="w-4 h-4" />
+              {claimDeliveryMutation.isPending ? 'Assigning...' : 'Claim Delivery'}
+            </button>
+          ) : (
+            <p className="text-sm text-gray-600">
+              Delivery operator assigned: {order.assignedDriverUserId === user?.id ? 'You' : order.assignedDriverUserId}
+            </p>
+          )}
         </div>
       )}
 

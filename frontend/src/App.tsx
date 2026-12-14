@@ -2,6 +2,8 @@ import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAuthStore } from './store/authStore'
 import LoginPage from './pages/auth/LoginPage'
 import RegisterPage from './pages/auth/RegisterPage'
+import ForgotPasswordPage from './pages/auth/ForgotPasswordPage'
+import ProfileSettingsPage from './pages/ProfileSettingsPage'
 import AdminDashboard from './pages/auth/admin/AdminDashboard'
 import DistributorDashboard from './pages/distributor/DistributorDashboard'
 import HospitalDashboard from './pages/hospital/HospitalDashboard'
@@ -40,6 +42,7 @@ export default function App() {
       {/* Public routes */}
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 
       {/* Protected routes */}
       <Route
@@ -70,6 +73,7 @@ export default function App() {
         <Route path="returns" element={<InventoryReturnsPage />} />
         <Route path="orders" element={<OrdersPage />} />
         <Route path="analytics" element={<AnalyticsPage />} />
+        <Route path="settings" element={<ProfileSettingsPage />} />
         <Route path="orders/:id" element={<OrderDetailPage />} />
       </Route>
 

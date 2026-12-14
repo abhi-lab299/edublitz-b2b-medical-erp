@@ -102,6 +102,9 @@ public class DeliveryTrackingController {
         if (!allowed) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot view tracking for this order");
         }
+        if ("DRIVER".equals(role) && !Objects.equals(jwtService.extractUserId(token), order.getAssignedDriverUserId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Drivers can view tracking only for deliveries assigned to them");
+        }
 
         List<DeliveryLocation> points = locationRepository.findTop100ByOrderIdOrderByRecordedAtDesc(orderId);
         points.sort(Comparator.comparing(DeliveryLocation::getRecordedAt));

@@ -85,6 +85,9 @@ export const ordersApi = {
       params: { page, size },
     }).then(r => r.data),
 
+  claimDelivery: (id: string) =>
+    orderApi.post<Order>(`/orders/${id}/driver/claim`).then(r => r.data),
+
   approve: (id: string) =>
     orderApi.patch<Order>(`/orders/${id}/approve`).then(r => r.data),
 

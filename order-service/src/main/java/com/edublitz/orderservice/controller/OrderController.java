@@ -164,7 +164,7 @@ public class OrderController {
     }
 
     @PostMapping("/{id}/driver/claim")
-    @PreAuthorize("hasRole('DISTRIBUTOR')")
+    @PreAuthorize("hasAnyRole('DISTRIBUTOR', 'DRIVER')")
     @Operation(summary = "Claim an approved order for delivery")
     public ResponseEntity<Order> claimDelivery(
             @PathVariable String id,
@@ -299,7 +299,9 @@ public class OrderController {
         String role = normalizedRole(jwtService.extractRole(token));
         if ("ADMIN".equals(role)) return;
         String orgId = jwtService.extractOrgId(token);
-        if (!"DISTRIBUTOR".equals(role) || !isOwnDistributor(orgId, order)) {
+        boolean driverOwnsOrg = "DRIVER".equals(role) && orgId != null
+                && orgId.equals(order.getDistributorOrgId());
+        if (!driverOwnsOrg && (!"DISTRIBUTOR".equals(role) || !isOwnDistributor(orgId, order))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "This order does not belong to your distributor organization");
         }

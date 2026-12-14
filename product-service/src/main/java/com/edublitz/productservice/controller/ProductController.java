@@ -101,7 +101,7 @@ public class ProductController {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
         return ResponseEntity.status(HttpStatus.CREATED)
-                 .body(productService.addStock(request, jwtService.extractUserId(bearerToken(httpRequest))));
+                 .body(productService.addStock(request, jwtService.extractUsername(bearerToken(httpRequest))));
     }
 
     @GetMapping("/{id}/inventory")

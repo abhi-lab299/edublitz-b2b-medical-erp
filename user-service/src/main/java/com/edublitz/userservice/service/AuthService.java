@@ -40,10 +40,11 @@ public class AuthService {
 
     public AuthResponse register(RegisterRequest request, String ipAddress) {
 
-        // Admin accounts can only be created through secure bootstrap.
-        if (request.getRole() == null || request.getRole() == User.Role.ADMIN) {
+        // Privileged and operational accounts are provisioned by an organization administrator.
+        if (request.getRole() == null || request.getRole() == User.Role.ADMIN
+                || request.getRole() == User.Role.DRIVER) {
             throw new BadRequestException(
-                    "Admin accounts can only be created through secure bootstrap."
+                    "Admin and driver accounts can only be created through secure organization management."
             );
         }
 

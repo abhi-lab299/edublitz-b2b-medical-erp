@@ -87,6 +87,7 @@ public class AuthService {
                 .role(request.getRole())
                 .organizationId(org.getId())
                 .active(true)
+                .emailVerificationPending(true)
                 .build();
 
         User savedUser = userRepository.save(user);
@@ -106,23 +107,8 @@ public class AuthService {
                 true
         );
 
-        UserDetails userDetails =
-                userDetailsService.loadUserByUsername(savedUser.getEmail());
-
-        String accessToken = jwtService.generateToken(
-                userDetails,
-                savedUser.getId(),
-                savedUser.getRole().name(),
-                savedUser.getOrganizationId()
-        );
-
-        String refreshToken =
-                jwtService.generateRefreshToken(userDetails);
-
-        savedUser.setRefreshToken(passwordEncoder.encode(refreshToken));
-        userRepository.save(savedUser);
-
-        return buildAuthResponse(accessToken, refreshToken, savedUser);
+        // New accounts receive no session until email verification and a normal login.
+        return buildAuthResponse("", "", savedUser);
     }
 
     public AuthResponse login(AuthRequest request, String ipAddress) {
@@ -165,6 +151,10 @@ public class AuthService {
                 .orElseThrow(() ->
                         new ResourceNotFoundException("User not found")
                 );
+
+        if (user.isEmailVerificationPending() && !user.isEmailVerified()) {
+            throw new BadCredentialsException("Please verify your email before signing in.");
+        }
 
         user.setLastLoginAt(Instant.now());
         userRepository.save(user);

@@ -48,6 +48,10 @@ public class User {
     @Builder.Default
     private boolean emailVerified = false;
 
+    // Existing MongoDB documents omit this field and remain unaffected.
+    @Builder.Default
+    private boolean emailVerificationPending = false;
+
     private String refreshToken;
 
     @CreatedDate

@@ -39,7 +39,7 @@ export default function RegisterPage() {
       toast.success('Account created. Check your email for the verification code.')
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { detail?: string } } })
-        ?.response?.data?.detail ?? (pendingEmail ? 'Account created, but the OTP could not be sent. Use Resend code.' : 'Registration failed')
+        ?.response?.data?.detail ?? 'Registration failed. If the account was created, use Resend code.'
       toast.error(msg)
     } finally {
       setLoading(false)
@@ -47,7 +47,7 @@ export default function RegisterPage() {
   }
 
   const verify = async () => {
-    if (!/^\\d{6}$/.test(otp)) { toast.error('Enter the 6-digit OTP'); return }
+    if (!/^\d{6}$/.test(otp)) { toast.error('Enter the 6-digit OTP'); return }
     setLoading(true)
     try {
       await authApi.verifyEmail(pendingEmail, otp)
@@ -76,7 +76,7 @@ export default function RegisterPage() {
           {pendingEmail ? (
             <div className="space-y-4">
               <p className="text-sm text-gray-600">Enter the 6-digit code sent to <strong>{pendingEmail}</strong>.</p>
-              <input value={otp} onChange={e => setOtp(e.target.value.replace(/\\D/g, '').slice(0, 6))} inputMode="numeric" maxLength={6} className="form-input tracking-[0.4em] text-center text-xl" placeholder="000000" />
+              <input value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" maxLength={6} className="form-input tracking-[0.4em] text-center text-xl" placeholder="000000" />
               <button type="button" onClick={verify} disabled={loading} className="btn-primary w-full py-3">{loading ? 'Verifying…' : 'Verify email'}</button>
               <button type="button" onClick={async () => { setLoading(true); try { await authApi.sendVerificationOtp(pendingEmail); toast.success('A new code has been sent') } catch { toast.error('Could not resend code') } finally { setLoading(false) } }} disabled={loading} className="w-full text-sm text-blue-600">Resend code</button>
             </div>

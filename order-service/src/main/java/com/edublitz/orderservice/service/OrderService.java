@@ -1,6 +1,7 @@
 package com.edublitz.orderservice.service;
 
 import com.edublitz.orderservice.client.ProductServiceClient;
+import com.edublitz.orderservice.client.UserServiceClient;
 import com.edublitz.orderservice.dto.CreateOrderRequest;
 import com.edublitz.orderservice.exception.BadRequestException;
 import com.edublitz.orderservice.exception.ResourceNotFoundException;
@@ -30,6 +31,7 @@ public class OrderService {
 
     private final OrderRepository orderRepository;
     private final ProductServiceClient productServiceClient;
+    private final UserServiceClient userServiceClient;
     private final OrderNotificationService orderNotificationService;
 
     private static final AtomicInteger SEQUENCE =
@@ -66,11 +68,17 @@ public class OrderService {
 
         BigDecimal total = subtotal.add(gstAmount);
 
+        String lookupDistributorId = "demo-org-001".equals(request.getDistributorOrgId())
+                ? "6b16f712a235e775c48c0526" : request.getDistributorOrgId();
+        String distributorContactEmail = userServiceClient.getOrganizationContactEmail(
+                lookupDistributorId, bearerToken);
+
         Order order = Order.builder()
                 .orderNumber(generateOrderNumber())
                 .buyerOrgId(orgId)
                 .buyerOrgName(orgName)
                 .distributorOrgId(request.getDistributorOrgId())
+                .distributorContactEmail(distributorContactEmail)
                 .createdByUserId(userId)
                 .createdByEmail(userEmail)
                 .items(items)

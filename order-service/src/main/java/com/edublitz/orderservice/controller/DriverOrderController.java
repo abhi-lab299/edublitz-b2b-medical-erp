@@ -17,6 +17,9 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/driver")
 @RequiredArgsConstructor
 public class DriverOrderController {
+    private static final String DISTRIBUTOR_ORG_ID = "6b16f712a235e775c48c0526";
+    private static final String LEGACY_DISTRIBUTOR_ID = "demo-org-001";
+
     private final OrderRepository orderRepository;
     private final JwtService jwtService;
 
@@ -25,8 +28,9 @@ public class DriverOrderController {
     public Page<Order> availableOrders(HttpServletRequest request,
                                        @PageableDefault(size = 20) Pageable pageable) {
         String orgId = jwtService.extractOrgId(token(request));
+        String distributorId = DISTRIBUTOR_ORG_ID.equals(orgId) ? LEGACY_DISTRIBUTOR_ID : orgId;
         return orderRepository.findByDistributorOrgIdAndStatusAndAssignedDriverUserIdIsNull(
-                orgId, Order.OrderStatus.APPROVED, pageable);
+                distributorId, Order.OrderStatus.APPROVED, pageable);
     }
 
     @GetMapping("/orders")

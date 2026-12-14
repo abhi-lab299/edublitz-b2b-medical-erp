@@ -65,7 +65,7 @@ export default function AnalyticsPage() {
       delivered: orders.filter(order => order.status === 'DELIVERED').length,
     }
   }, [orders])
-  const loading = ordersQuery.isLoading || productsQuery.isLoading || lowStockQuery.isLoading
+  const loading = ordersQuery.isLoading || productsQuery.isLoading || lowStockQuery.isLoading || expiringQuery.isLoading
   const error = ordersQuery.isError || productsQuery.isError || lowStockQuery.isError || expiringQuery.isError
 
   const exportReport = () => {

@@ -63,6 +63,6 @@ public class User {
     private Instant lastLoginAt;
 
     public enum Role {
-        ADMIN, DISTRIBUTOR, HOSPITAL
+        ADMIN, DISTRIBUTOR, HOSPITAL, DRIVER
     }
 }

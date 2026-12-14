@@ -53,11 +53,22 @@ public class JwtService {
     }
 
     public String generateToken(UserDetails userDetails, String userId, String role, String orgId) {
+        return generateToken(userDetails, userId, role, orgId, false);
+    }
+
+    public String generateToken(UserDetails userDetails, String userId, String role, String orgId,
+                                boolean mustChangePassword) {
         Map<String, Object> extraClaims = new HashMap<>();
         extraClaims.put("userId", userId);
         extraClaims.put("role", role);
         extraClaims.put("orgId", orgId);
+        extraClaims.put("mustChangePassword", mustChangePassword);
         return buildToken(extraClaims, userDetails, jwtExpiration);
+    }
+
+    public boolean isPasswordChangeRequired(String token) {
+        Boolean required = extractClaim(token, claims -> claims.get("mustChangePassword", Boolean.class));
+        return Boolean.TRUE.equals(required);
     }
 
     public String generateRefreshToken(UserDetails userDetails) {

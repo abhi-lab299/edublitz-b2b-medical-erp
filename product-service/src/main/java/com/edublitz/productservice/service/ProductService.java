@@ -156,7 +156,7 @@ public class ProductService {
     // INVENTORY MANAGEMENT
     // --------------------------------------------------
 
-    public InventoryItem addStock(StockUpdateRequest request) {
+    public InventoryItem addStock(StockUpdateRequest request, String performedBy) {
 
         Product product = getProductById(request.getProductId());
         if (request.getQuantity() <= 0) {
@@ -193,7 +193,7 @@ public class ProductService {
                     existing.setStatus(computeStatus(existing));
                     InventoryItem updated = inventoryRepository.save(existing);
                     writeInventoryAudit(updated, "STOCK_ADDED", request.getQuantity(),
-                            before, updated.getQuantityAvailable(), "Stock replenishment", null, "SYSTEM");
+                            before, updated.getQuantityAvailable(), "Stock replenishment", null, performedBy);
                     return updated;
                 })
                 .orElseGet(() -> {
@@ -218,7 +218,7 @@ public class ProductService {
                             .build();
                     InventoryItem created = inventoryRepository.save(item);
                     writeInventoryAudit(created, "STOCK_CREATED", request.getQuantity(),
-                            0, created.getQuantityAvailable(), "Initial stock entry", null, "SYSTEM");
+                            0, created.getQuantityAvailable(), "Initial stock entry", null, performedBy);
                     return created;
                 });
         return saved;

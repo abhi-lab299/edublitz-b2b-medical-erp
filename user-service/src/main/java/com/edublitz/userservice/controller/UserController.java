@@ -87,6 +87,7 @@ public class UserController {
                 .role(user.getRole())
                 .organizationId(user.getOrganizationId())
                 .active(user.isActive())
+                .mustChangePassword(user.isMustChangePassword())
                 .createdAt(user.getCreatedAt())
                 .lastLoginAt(user.getLastLoginAt())
                 .build();

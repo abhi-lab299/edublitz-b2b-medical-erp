@@ -16,6 +16,8 @@ public interface OrderRepository extends MongoRepository<Order, String> {
 
     Page<Order> findByAssignedDriverUserId(String assignedDriverUserId, Pageable pageable);
 
+    Page<Order> findByDistributorOrgIdAndStatusAndAssignedDriverUserIdIsNull(String distributorOrgId, Order.OrderStatus status, Pageable pageable);
+
     Page<Order> findByBuyerOrgId(String buyerOrgId, Pageable pageable);
 
     Page<Order> findByDistributorOrgId(String distributorOrgId, Pageable pageable);

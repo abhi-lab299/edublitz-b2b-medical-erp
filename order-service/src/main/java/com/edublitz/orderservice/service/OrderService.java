@@ -3,6 +3,7 @@ package com.edublitz.orderservice.service;
 import com.edublitz.orderservice.client.ProductServiceClient;
 import com.edublitz.orderservice.client.UserServiceClient;
 import com.edublitz.orderservice.dto.CreateOrderRequest;
+import com.edublitz.orderservice.dto.RecordPaymentRequest;
 import com.edublitz.orderservice.exception.BadRequestException;
 import com.edublitz.orderservice.exception.ResourceNotFoundException;
 import com.edublitz.orderservice.model.Order;
@@ -527,11 +528,8 @@ public class OrderService {
     // INVOICE
     // --------------------------------------------------
 
-    public Order recordPayment(String id, BigDecimal amount) {
-        if (amount == null) {
-            throw new BadRequestException("Payment amount is required");
-        }
-        BigDecimal paymentAmount = amount.setScale(2, RoundingMode.HALF_UP);
+    public Order recordPayment(String id, RecordPaymentRequest request, String recordedByUserId) {
+        BigDecimal paymentAmount = request.getAmount().setScale(2, RoundingMode.HALF_UP);
         if (paymentAmount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new BadRequestException("Payment amount must be greater than zero");
         }
@@ -541,6 +539,15 @@ public class OrderService {
             throw new BadRequestException("Invoice is available only after dispatch");
         }
 
+        Order.PaymentEntry entry = Order.PaymentEntry.builder()
+                .amount(paymentAmount)
+                .paymentMethod(request.getPaymentMethod())
+                .referenceNumber(request.getReferenceNumber())
+                .notes(request.getNotes())
+                .recordedByUserId(recordedByUserId)
+                .recordedAt(Instant.now())
+                .build();
+
         // Conditional atomic update prevents concurrent requests from overpaying an invoice.
         Query paymentQuery = Query.query(
                 Criteria.where("_id").is(id)
@@ -549,7 +556,8 @@ public class OrderService {
         Update paymentUpdate = new Update()
                 .inc("invoice.amountPaid", paymentAmount)
                 .inc("invoice.balanceDue", paymentAmount.negate())
-                .set("invoice.paymentStatus", "PARTIAL");
+                .set("invoice.paymentStatus", "PARTIAL")
+                .push("invoice.paymentHistory").value(entry);
         Order saved = mongoTemplate.findAndModify(
                 paymentQuery,
                 paymentUpdate,
@@ -559,7 +567,7 @@ public class OrderService {
 
         if (saved == null) {
             Order latest = getOrder(id);
-            BigDecimal balance = latest.getInvoice() == null
+            BigDecimal balance = latest.getInvoice() == null || latest.getInvoice().getBalanceDue() == null
                     ? BigDecimal.ZERO
                     : latest.getInvoice().getBalanceDue();
             throw new BadRequestException("Payment exceeds the current outstanding balance: " + balance);

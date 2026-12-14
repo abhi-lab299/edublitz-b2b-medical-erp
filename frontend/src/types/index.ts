@@ -143,6 +143,14 @@ prescription?: {
     paymentStatus: string
     amountPaid?: number
     balanceDue?: number
+    paymentHistory?: Array<{
+      amount: number
+      paymentMethod: string
+      referenceNumber?: string
+      notes?: string
+      recordedByUserId?: string
+      recordedAt: string
+    }>
   }
   createdAt: string
   updatedAt: string

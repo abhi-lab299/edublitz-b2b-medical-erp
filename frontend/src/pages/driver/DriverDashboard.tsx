@@ -1,14 +1,34 @@
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
-import { MapPin, Truck, PackageCheck, RefreshCw } from 'lucide-react'
+import { MapPin, Truck, PackageCheck, RefreshCw, Square } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { ordersApi } from '../../api/orders'
 import type { Order } from '../../types'
 
+const LOCATION_INTERVAL_MS = 15000
+
 export default function DriverDashboard() {
   const [sharingOrder, setSharingOrder] = useState<string | null>(null)
+  const watchIdRef = useRef<number | null>(null)
+  const lastSentAtRef = useRef(0)
   const assigned = useQuery({ queryKey: ['driver', 'assigned'], queryFn: () => ordersApi.getAssignedDriverOrders(0), refetchInterval: 30000 })
   const available = useQuery({ queryKey: ['driver', 'available'], queryFn: () => ordersApi.getAvailableDriverOrders(0), refetchInterval: 30000 })
+
+  const stopLocationSharing = (showToast = true) => {
+    if (watchIdRef.current !== null && navigator.geolocation) {
+      navigator.geolocation.clearWatch(watchIdRef.current)
+      watchIdRef.current = null
+    }
+    setSharingOrder(null)
+    lastSentAtRef.current = 0
+    if (showToast) toast.success('Live GPS sharing stopped')
+  }
+
+  useEffect(() => () => {
+    if (watchIdRef.current !== null && navigator.geolocation) {
+      navigator.geolocation.clearWatch(watchIdRef.current)
+    }
+  }, [])
 
   const claim = async (order: Order) => {
     try {
@@ -20,13 +40,25 @@ export default function DriverDashboard() {
     }
   }
 
-  const shareLocation = (order: Order) => {
+  const toggleLocationSharing = (order: Order) => {
+    if (sharingOrder === order.id) {
+      stopLocationSharing()
+      return
+    }
+    if (sharingOrder) stopLocationSharing(false)
     if (!navigator.geolocation) {
       toast.error('GPS is not supported by this browser')
       return
     }
+
     setSharingOrder(order.id)
-    navigator.geolocation.getCurrentPosition(async position => {
+    lastSentAtRef.current = 0
+    toast('Live GPS sharing started. Keep this dashboard open during delivery.', { icon: '📍' })
+
+    watchIdRef.current = navigator.geolocation.watchPosition(async position => {
+      const now = Date.now()
+      if (now - lastSentAtRef.current < LOCATION_INTERVAL_MS) return
+      lastSentAtRef.current = now
       try {
         await ordersApi.updateTrackingLocation(order.id, {
           latitude: position.coords.latitude,
@@ -34,18 +66,16 @@ export default function DriverDashboard() {
           accuracyMeters: position.coords.accuracy,
           speedMetersPerSecond: position.coords.speed ?? undefined,
           headingDegrees: position.coords.heading ?? undefined,
-          recordedAt: new Date().toISOString(),
+          recordedAt: new Date(position.timestamp).toISOString(),
         })
-        toast.success('GPS location shared')
       } catch {
-        toast.error('Location could not be shared. Check that the order is dispatched and assigned to you.')
-      } finally {
-        setSharingOrder(null)
+        stopLocationSharing(false)
+        toast.error('GPS update failed. Confirm the order is dispatched and assigned to you.')
       }
     }, error => {
-      setSharingOrder(null)
-      toast.error(error.message || 'Allow location permission to share GPS')
-    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 })
+      stopLocationSharing(false)
+      toast.error(error.message || 'Location permission is required for GPS sharing')
+    }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 })
   }
 
   const assignedOrders = assigned.data?.content ?? []
@@ -56,7 +86,7 @@ export default function DriverDashboard() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Driver Dashboard</h1>
-          <p className="text-sm text-gray-500 mt-1">Claim deliveries and share live GPS location while in transit.</p>
+          <p className="text-sm text-gray-500 mt-1">Claim deliveries and stream GPS updates every 15 seconds while this dashboard remains open.</p>
         </div>
         <button onClick={() => { assigned.refetch(); available.refetch() }} className="btn-secondary flex items-center gap-2">
           <RefreshCw className="w-4 h-4" /> Refresh
@@ -75,8 +105,8 @@ export default function DriverDashboard() {
                 <p className="text-xs text-gray-500 mt-1">Status: {order.status}</p>
               </div>
               {order.status === 'DISPATCHED' && (
-                <button disabled={sharingOrder === order.id} onClick={() => shareLocation(order)} className="btn-primary flex items-center gap-2">
-                  <MapPin className="w-4 h-4" /> {sharingOrder === order.id ? 'Sharing…' : 'Share GPS'}
+                <button onClick={() => toggleLocationSharing(order)} className={sharingOrder === order.id ? 'btn-secondary flex items-center gap-2' : 'btn-primary flex items-center gap-2'}>
+                  {sharingOrder === order.id ? <><Square className="w-4 h-4" /> Stop GPS sharing</> : <><MapPin className="w-4 h-4" /> Start live GPS</>}
                 </button>
               )}
               {order.status !== 'DISPATCHED' && <span className="text-xs text-gray-500">GPS sharing starts after dispatch</span>}

@@ -224,6 +224,27 @@ public class ProductService {
         return saved;
     }
 
+    private void writeReservationAudit(InventoryItem item, String action, int change,
+                                       int reservedBefore, int reservedAfter,
+                                       String reason, String referenceId) {
+        inventoryAuditLogRepository.save(InventoryAuditLog.builder()
+                .inventoryItemId(item.getId())
+                .distributorId(item.getDistributorId())
+                .productId(item.getProductId())
+                .batchNumber(item.getBatchNumber())
+                .action(action)
+                .quantityChange(change)
+                .quantityBefore(item.getQuantityAvailable())
+                .quantityAfter(item.getQuantityAvailable())
+                .quantityReservedBefore(reservedBefore)
+                .quantityReservedAfter(reservedAfter)
+                .reason(reason)
+                .referenceId(referenceId)
+                .performedBy("SYSTEM")
+                .createdAt(Instant.now())
+                .build());
+    }
+
     private void writeInventoryAudit(InventoryItem item, String action, int change,
                                      int before, int after, String reason,
                                      String referenceId, String performedBy) {
@@ -456,9 +477,9 @@ public class ProductService {
                             .quantity(reserveQuantity)
                             .build()
             );
-            writeInventoryAudit(updated, "STOCK_RESERVED", -reserveQuantity,
-                    batch.getQuantityAvailable(), updated.getQuantityAvailable(),
-                    "Order stock reservation", reservationId, "SYSTEM");
+            writeReservationAudit(updated, "STOCK_RESERVED", -reserveQuantity,
+                    batch.getQuantityReserved(), updated.getQuantityReserved(),
+                    "Order stock reservation", reservationId);
 
             remaining -= reserveQuantity;
         }
@@ -625,9 +646,10 @@ public class ProductService {
             }
 
             updateInventoryStatus(updated);
-            writeInventoryAudit(updated, "RESERVATION_RELEASED", allocation.getQuantity(),
-                    updated.getQuantityAvailable(), updated.getQuantityAvailable(),
-                    "Order reservation released", reservationId, "SYSTEM");
+            writeReservationAudit(updated, "RESERVATION_RELEASED", allocation.getQuantity(),
+                    updated.getQuantityReserved() + allocation.getQuantity(),
+                    updated.getQuantityReserved(),
+                    "Order reservation released", reservationId);
         }
 
         reservation.setStatus(

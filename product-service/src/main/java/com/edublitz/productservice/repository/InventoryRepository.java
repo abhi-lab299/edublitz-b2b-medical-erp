@@ -29,14 +29,14 @@ public interface InventoryRepository extends MongoRepository<InventoryItem, Stri
     // Find inventory in a warehouse
     List<InventoryItem> findByWarehouseId(String warehouseId);
 
-    // Find batches that are expiring before the given date
+    // Only upcoming expiry batches are included; expired and quarantined batches are separate.
     @Query("""
             {
-                'expiryDate': { '$lte': ?0 },
-                'status': { '$ne': 'EXPIRED' }
+                'expiryDate': { '$gte': ?0, '$lte': ?1 },
+                'status': { '$nin': ['EXPIRED', 'QUARANTINED'] }
             }
             """)
-    List<InventoryItem> findExpiringBefore(LocalDate date);
+    List<InventoryItem> findExpiringBetween(LocalDate today, LocalDate cutoff);
 
     // Find eligible batches for stock reservation without warehouse restriction.
     // Expired and quarantined stock is excluded.

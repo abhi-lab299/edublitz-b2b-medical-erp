@@ -20,6 +20,15 @@ public class DriverOrderController {
     private final OrderRepository orderRepository;
     private final JwtService jwtService;
 
+    @GetMapping("/available")
+    @PreAuthorize("hasRole('DRIVER')")
+    public Page<Order> availableOrders(HttpServletRequest request,
+                                       @PageableDefault(size = 20) Pageable pageable) {
+        String orgId = jwtService.extractOrgId(token(request));
+        return orderRepository.findByDistributorOrgIdAndStatus(
+                orgId, Order.OrderStatus.APPROVED, pageable);
+    }
+
     @GetMapping("/orders")
     @PreAuthorize("hasRole('DRIVER')")
     public Page<Order> myAssignedOrders(HttpServletRequest request,

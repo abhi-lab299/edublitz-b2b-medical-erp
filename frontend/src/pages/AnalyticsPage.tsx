@@ -5,6 +5,7 @@ import { BarChart3, IndianRupee, Package, ShoppingCart, Download, RefreshCw } fr
 import { ordersApi } from '../api/orders'
 import { productsApi } from '../api/products'
 import { useAuthStore } from '../store/authStore'
+import { exportXlsx } from '../utils/xlsxExport'
 
 const money = (value: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value || 0)
 const STATUS_COLORS = ['#2563eb', '#16a34a', '#d97706', '#dc2626', '#7c3aed', '#64748b', '#0891b2', '#9333ea']
@@ -70,15 +71,8 @@ export default function AnalyticsPage() {
 
   const exportReport = () => {
     const header = ['Order Number','Status','Buyer','Distributor','Subtotal','GST','Total','Payment Status','Paid','Balance','Created At']
-    const quote = (v: unknown) => '"' + String(v ?? '').replace(/"/g, '""') + '"'
-    const rows = orders.map(o => [o.orderNumber,o.status,o.buyerOrgName ?? o.buyerOrgId,o.distributorOrgName ?? o.distributorOrgId,o.subtotal,o.gstAmount,o.totalAmount,o.invoice?.paymentStatus,o.invoice?.amountPaid,o.invoice?.balanceDue,o.createdAt])
-    const csv = '\\uFEFF' + [header, ...rows].map(row => row.map(quote).join(',')).join('\\r\\n')
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = 'medfarma-analytics-report.csv'
-    a.click()
-    URL.revokeObjectURL(url)
+    const rows = orders.map(o => [o.orderNumber,o.status,o.buyerOrgName ?? o.buyerOrgId,o.distributorOrgName ?? o.distributorOrgId,o.subtotal,o.gstAmount,o.totalAmount,o.invoice?.paymentStatus ?? '',o.invoice?.amountPaid ?? 0,o.invoice?.balanceDue ?? o.totalAmount,o.createdAt])
+    exportXlsx('medfarma-analytics-report.xlsx', 'Orders', header, rows)
   }
 
   const exportInventory = () => {
@@ -86,22 +80,15 @@ export default function AnalyticsPage() {
     const rows = [...(lowStockQuery.data ?? []), ...(expiringQuery.data ?? [])]
       .filter((item, index, all) => all.findIndex(x => x.id === item.id) === index)
       .map(item => [item.productName, item.productSku, item.batchNumber, item.expiryDate, item.quantityAvailable, item.quantityReserved, item.status, item.distributorId])
-    const quote = (v: unknown) => '"' + String(v ?? '').replace(/"/g, '""') + '"'
-    const csv = '\\uFEFF' + [header, ...rows].map(row => row.map(quote).join(',')).join('\\r\\n')
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = 'medfarma-inventory-report.csv'
-    a.click()
-    URL.revokeObjectURL(url)
+    exportXlsx('medfarma-inventory-report.xlsx', 'Inventory', header, rows)
   }
 
   return <div className="space-y-6">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><h1 className="text-2xl font-bold text-gray-900">Analytics & Reports</h1><p className="mt-1 text-sm text-gray-500">Order, revenue and inventory overview</p></div>
       <div className="flex gap-2">
-        <button onClick={exportReport} disabled={!orders.length} className="btn-secondary inline-flex items-center gap-2 disabled:opacity-40"><Download className="h-4 w-4"/>Orders CSV</button>
-        <button onClick={exportInventory} disabled={!((lowStockQuery.data?.length ?? 0) + (expiringQuery.data?.length ?? 0))} className="btn-secondary inline-flex items-center gap-2 disabled:opacity-40"><Download className="h-4 w-4"/>Inventory CSV</button>
+        <button onClick={exportReport} disabled={!orders.length} className="btn-secondary inline-flex items-center gap-2 disabled:opacity-40"><Download className="h-4 w-4"/>Orders Excel</button>
+        <button onClick={exportInventory} disabled={!((lowStockQuery.data?.length ?? 0) + (expiringQuery.data?.length ?? 0))} className="btn-secondary inline-flex items-center gap-2 disabled:opacity-40"><Download className="h-4 w-4"/>Inventory Excel</button>
         <button onClick={() => { ordersQuery.refetch(); productsQuery.refetch(); lowStockQuery.refetch(); expiringQuery.refetch() }} className="btn-secondary inline-flex items-center gap-2"><RefreshCw className="h-4 w-4"/>Refresh</button>
       </div>
     </div>

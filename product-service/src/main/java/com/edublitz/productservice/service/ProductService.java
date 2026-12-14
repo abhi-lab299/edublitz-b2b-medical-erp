@@ -456,6 +456,9 @@ public class ProductService {
                             .quantity(reserveQuantity)
                             .build()
             );
+            writeInventoryAudit(updated, "STOCK_RESERVED", -reserveQuantity,
+                    batch.getQuantityAvailable(), updated.getQuantityAvailable(),
+                    "Order stock reservation", reservationId, "SYSTEM");
 
             remaining -= reserveQuantity;
         }
@@ -622,6 +625,9 @@ public class ProductService {
             }
 
             updateInventoryStatus(updated);
+            writeInventoryAudit(updated, "RESERVATION_RELEASED", allocation.getQuantity(),
+                    updated.getQuantityAvailable(), updated.getQuantityAvailable(),
+                    "Order reservation released", reservationId, "SYSTEM");
         }
 
         reservation.setStatus(

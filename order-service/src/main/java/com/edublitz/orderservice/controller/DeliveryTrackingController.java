@@ -33,7 +33,7 @@ public class DeliveryTrackingController {
 
     /** Distributor GPS device/browser posts a point every 10-30 seconds while delivering. */
     @PostMapping("/locations")
-    @PreAuthorize("hasAnyRole('DISTRIBUTOR', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('DISTRIBUTOR', 'DRIVER', 'ADMIN')")
     public DeliveryLocation addLocation(
             @PathVariable String orderId,
             @Valid @RequestBody LocationRequest body,
@@ -55,7 +55,7 @@ public class DeliveryTrackingController {
         if (!"ADMIN".equals(role)
                 && !Objects.equals(userId, order.getDispatchedByUserId())
                 && !Objects.equals(userId, order.getAssignedDriverUserId())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the user who dispatched this order can share its GPS location");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the assigned driver or dispatching user can share GPS location");
         }
         if (order.getStatus() != Order.OrderStatus.DISPATCHED) {
             throw new BadRequestException("GPS updates are accepted only for dispatched orders");
@@ -85,7 +85,7 @@ public class DeliveryTrackingController {
 
     /** Buyer and distributor organizations can view the route; unrelated organizations cannot. */
     @GetMapping
-    @PreAuthorize("hasAnyRole('HOSPITAL', 'DISTRIBUTOR', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('HOSPITAL', 'DISTRIBUTOR', 'DRIVER', 'ADMIN')")
     public List<DeliveryLocation> getTracking(
             @PathVariable String orderId,
             HttpServletRequest request) {

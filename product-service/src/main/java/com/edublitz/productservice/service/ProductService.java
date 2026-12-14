@@ -159,39 +159,44 @@ public class ProductService {
     public InventoryItem addStock(StockUpdateRequest request) {
 
         Product product = getProductById(request.getProductId());
-
         if (request.getQuantity() <= 0) {
-            throw new BadRequestException(
-                    "Stock quantity must be greater than zero"
-            );
+            throw new BadRequestException("Stock quantity must be greater than zero");
         }
-
+        if (request.getBatchNumber() == null || request.getBatchNumber().isBlank()) {
+            throw new BadRequestException("Batch number is required");
+        }
+        if (request.getWarehouseId() == null || request.getWarehouseId().isBlank()) {
+            throw new BadRequestException("Warehouse ID is required");
+        }
         if (request.getExpiryDate() != null
                 && request.getExpiryDate().isBefore(LocalDate.now())) {
-            throw new BadRequestException(
-                    "Cannot add an already expired batch"
-            );
+            throw new BadRequestException("Cannot add an already expired batch");
         }
 
-        return inventoryRepository
+        InventoryItem saved = inventoryRepository
                 .findByProductIdAndWarehouseIdAndBatchNumber(
-                        request.getProductId(),
-                        request.getWarehouseId(),
-                        request.getBatchNumber()
-                )
+                        request.getProductId(), request.getWarehouseId(), request.getBatchNumber())
                 .map(existing -> {
-
-                    existing.setQuantityAvailable(
-                            existing.getQuantityAvailable()
-                                    + request.getQuantity()
-                    );
-
+                    if (!java.util.Objects.equals(existing.getDistributorId(), request.getDistributorId())) {
+                        throw new BadRequestException("Batch belongs to a different distributor");
+                    }
+                    if (existing.getStatus() == InventoryItem.StockStatus.QUARANTINED
+                            || existing.getStatus() == InventoryItem.StockStatus.EXPIRED) {
+                        throw new BadRequestException("Cannot add stock to a quarantined or expired batch");
+                    }
+                    if (existing.getExpiryDate() != null && request.getExpiryDate() != null
+                            && !existing.getExpiryDate().equals(request.getExpiryDate())) {
+                        throw new BadRequestException("Expiry date does not match the existing batch");
+                    }
+                    int before = existing.getQuantityAvailable();
+                    existing.setQuantityAvailable(before + request.getQuantity());
                     existing.setStatus(computeStatus(existing));
-
-                    return inventoryRepository.save(existing);
+                    InventoryItem updated = inventoryRepository.save(existing);
+                    writeInventoryAudit(updated, "STOCK_ADDED", request.getQuantity(),
+                            before, updated.getQuantityAvailable(), "Stock replenishment", null, "SYSTEM");
+                    return updated;
                 })
                 .orElseGet(() -> {
-
                     InventoryItem item = InventoryItem.builder()
                             .productId(request.getProductId())
                             .productSku(product.getSku())
@@ -205,13 +210,38 @@ public class ProductService {
                             .quantityReserved(0)
                             .reorderLevel(request.getReorderLevel())
                             .distributorId(request.getDistributorId())
-                            .status(InventoryItem.StockStatus.IN_STOCK)
+                            .status(computeStatus(InventoryItem.builder()
+                                    .quantityAvailable(request.getQuantity())
+                                    .quantityReserved(0)
+                                    .expiryDate(request.getExpiryDate())
+                                    .build()))
                             .build();
-
-                    return inventoryRepository.save(item);
+                    InventoryItem created = inventoryRepository.save(item);
+                    writeInventoryAudit(created, "STOCK_CREATED", request.getQuantity(),
+                            0, created.getQuantityAvailable(), "Initial stock entry", null, "SYSTEM");
+                    return created;
                 });
+        return saved;
     }
 
+    private void writeInventoryAudit(InventoryItem item, String action, int change,
+                                     int before, int after, String reason,
+                                     String referenceId, String performedBy) {
+        inventoryAuditLogRepository.save(InventoryAuditLog.builder()
+                .inventoryItemId(item.getId())
+                .distributorId(item.getDistributorId())
+                .productId(item.getProductId())
+                .batchNumber(item.getBatchNumber())
+                .action(action)
+                .quantityChange(change)
+                .quantityBefore(before)
+                .quantityAfter(after)
+                .reason(reason)
+                .referenceId(referenceId)
+                .performedBy(performedBy)
+                .createdAt(Instant.now())
+                .build());
+    }
 
     public InventoryItem getInventoryBatch(String id) {
         return inventoryRepository.findById(id)

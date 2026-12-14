@@ -56,6 +56,7 @@ public class EmailOtpService {
         otp.setConsumedAt(Instant.now());
         otpRepository.save(otp);
         user.setEmailVerified(true);
+        user.setEmailVerificationPending(false);
         userRepository.save(user);
     }
 

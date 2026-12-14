@@ -29,6 +29,9 @@ export default function OrderDetailPage() {
   const [uploadProgress, setUploadProgress] = useState(0)
   const [uploadError, setUploadError] = useState('')
   const [paymentAmount, setPaymentAmount] = useState('')
+  const [paymentMethod, setPaymentMethod] = useState('UPI')
+  const [paymentReference, setPaymentReference] = useState('')
+  const [paymentNotes, setPaymentNotes] = useState('')
 
   const { data: order, isLoading } = useQuery({
     queryKey: ['order', id],
@@ -45,11 +48,13 @@ export default function OrderDetailPage() {
     mutationFn: () => {
       const amount = Number(paymentAmount)
       if (!id || !Number.isFinite(amount) || amount <= 0) throw new Error('Enter a valid payment amount')
-      return ordersApi.recordPayment(id, amount)
+      return ordersApi.recordPayment(id, { amount, paymentMethod, referenceNumber: paymentReference.trim() || undefined, notes: paymentNotes.trim() || undefined })
     },
     onSuccess: () => {
       toast.success('Payment recorded')
       setPaymentAmount('')
+      setPaymentReference('')
+      setPaymentNotes('')
       invalidate()
     },
     onError: () => toast.error('Payment could not be recorded. Check the amount and outstanding balance.'),
@@ -626,7 +631,7 @@ export default function OrderDetailPage() {
                   <Download className="w-4 h-4" /> Download GST Invoice PDF
                 </button>
                 {isDistributor && order.invoice.paymentStatus !== 'PAID' && (
-                  <div className="flex flex-wrap gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <input
                       type="number"
                       min="0.01"
@@ -635,15 +640,41 @@ export default function OrderDetailPage() {
                       value={paymentAmount}
                       onChange={e => setPaymentAmount(e.target.value)}
                       placeholder="Payment received (₹)"
-                      className="input flex-1 min-w-0"
+                      className="input"
                     />
+                    <select className="input" value={paymentMethod} onChange={e => setPaymentMethod(e.target.value)}>
+                      <option value="UPI">UPI</option>
+                      <option value="BANK_TRANSFER">Bank transfer</option>
+                      <option value="CASH">Cash</option>
+                      <option value="CHEQUE">Cheque</option>
+                      <option value="OTHER">Other</option>
+                    </select>
+                    <input className="input" value={paymentReference} onChange={e => setPaymentReference(e.target.value)} placeholder="Transaction / receipt reference (optional)" />
+                    <input className="input" value={paymentNotes} onChange={e => setPaymentNotes(e.target.value)} placeholder="Payment notes (optional)" />
                     <button
                       onClick={() => paymentMutation.mutate()}
                       disabled={paymentMutation.isPending || !paymentAmount}
-                      className="btn-primary"
+                      className="btn-primary sm:col-span-2"
                     >
                       {paymentMutation.isPending ? 'Saving...' : 'Record Payment'}
                     </button>
+                  </div>
+                )}
+                {(order.invoice.paymentHistory?.length ?? 0) > 0 && (
+                  <div className="border-t pt-3">
+                    <h4 className="text-sm font-semibold mb-2">Payment receipt history</h4>
+                    <div className="space-y-2">
+                      {order.invoice.paymentHistory?.slice().reverse().map((payment, index) => (
+                        <div key={payment.recordedAt + index} className="rounded-lg bg-gray-50 p-3 text-sm flex flex-wrap justify-between gap-2">
+                          <div>
+                            <p className="font-medium">{payment.paymentMethod.replace('_', ' ')} · {payment.recordedAt ? format(new Date(payment.recordedAt), 'dd MMM yyyy, hh:mm a') : 'Date unavailable'}</p>
+                            {payment.referenceNumber && <p className="text-xs text-gray-500">Reference: {payment.referenceNumber}</p>}
+                            {payment.notes && <p className="text-xs text-gray-500">{payment.notes}</p>}
+                          </div>
+                          <p className="font-semibold text-green-700">₹{payment.amount.toLocaleString()}</p>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>

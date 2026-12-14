@@ -11,6 +11,7 @@ const navLinks = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['ADMIN', 'DISTRIBUTOR', 'HOSPITAL'] },
   { to: '/driver', label: 'Delivery Dashboard', icon: Truck, roles: ['DRIVER'] },
   { to: '/products', label: 'Products', icon: Package, roles: ['ADMIN', 'DISTRIBUTOR', 'HOSPITAL'] },
+  { to: '/drivers', label: 'Drivers', icon: Truck, roles: ['ADMIN', 'DISTRIBUTOR'] },
   { to: '/inventory', label: 'Inventory', icon: Boxes, roles: ['ADMIN', 'DISTRIBUTOR'] },
   { to: '/returns', label: 'Returns & Audit', icon: RotateCcw, roles: ['ADMIN', 'DISTRIBUTOR'] },
   { to: '/orders', label: 'Orders', icon: ShoppingCart, roles: ['ADMIN', 'DISTRIBUTOR', 'HOSPITAL'] },

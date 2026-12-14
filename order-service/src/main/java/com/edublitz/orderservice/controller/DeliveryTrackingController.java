@@ -50,8 +50,8 @@ public class DeliveryTrackingController {
         if (!"ADMIN".equals(role) && !sameDistributor) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This order does not belong to your distributor organization");
         }
-        // Until a separate driver account/assignment module is added, the user who dispatches
-        // the order is the authorized person/device that can publish its GPS updates.
+        // GPS access is limited to the assigned delivery operator or the user who dispatched
+        // the order. This keeps tracking scoped to the responsible distributor account.
         if (!"ADMIN".equals(role)
                 && !Objects.equals(userId, order.getDispatchedByUserId())
                 && !Objects.equals(userId, order.getAssignedDriverUserId())) {

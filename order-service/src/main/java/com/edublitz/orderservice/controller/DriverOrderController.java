@@ -25,7 +25,7 @@ public class DriverOrderController {
     public Page<Order> availableOrders(HttpServletRequest request,
                                        @PageableDefault(size = 20) Pageable pageable) {
         String orgId = jwtService.extractOrgId(token(request));
-        return orderRepository.findByDistributorOrgIdAndStatus(
+        return orderRepository.findByDistributorOrgIdAndStatusAndAssignedDriverUserIdIsNull(
                 orgId, Order.OrderStatus.APPROVED, pageable);
     }
 

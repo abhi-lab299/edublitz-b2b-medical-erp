@@ -290,7 +290,9 @@ public class OrderController {
         boolean hospital = "HOSPITAL".equals(role) && orgId != null
                 && orgId.equals(order.getBuyerOrgId());
         boolean distributor = "DISTRIBUTOR".equals(role) && isOwnDistributor(orgId, order);
-        if (!hospital && !distributor) {
+        boolean assignedDriver = "DRIVER".equals(role)
+                && Objects.equals(jwtService.extractUserId(extractToken(request)), order.getAssignedDriverUserId());
+        if (!hospital && !distributor && !assignedDriver) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "You are not allowed to access this order");
         }

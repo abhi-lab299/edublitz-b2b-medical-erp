@@ -34,7 +34,7 @@ export default function DriverManagementPage() {
         <input className="input" placeholder="Last name" required value={form.lastName} onChange={e => setForm({ ...form, lastName: e.target.value })} />
         <input className="input" type="email" placeholder="Email address" required value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} />
         <input className="input" placeholder="Phone (optional)" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} />
-        <input className="input md:col-span-2" type="password" minLength={8} placeholder="Temporary password (minimum 8 characters)" required value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} />
+        <input className="input md:col-span-2" type="password" minLength={8} maxLength={72} placeholder="Temporary password (8–72 characters)" required value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} />
         <button disabled={create.isPending} className="btn-primary md:col-span-2 flex items-center justify-center gap-2"><UserPlus className="w-4 h-4" />{create.isPending ? 'Creating…' : 'Create driver account'}</button>
       </form>
       <section className="card">

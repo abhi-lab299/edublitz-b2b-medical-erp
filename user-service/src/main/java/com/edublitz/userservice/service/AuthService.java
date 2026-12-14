@@ -167,7 +167,8 @@ public class AuthService {
                 userDetails,
                 user.getId(),
                 user.getRole().name(),
-                user.getOrganizationId()
+                user.getOrganizationId(),
+                user.isMustChangePassword()
         );
 
         String refreshToken =
@@ -206,6 +207,7 @@ public class AuthService {
                 .role(user.getRole())
                 .organizationId(user.getOrganizationId())
                 .active(user.isActive())
+                .mustChangePassword(user.isMustChangePassword())
                 .createdAt(user.getCreatedAt())
                 .lastLoginAt(user.getLastLoginAt())
                 .build();

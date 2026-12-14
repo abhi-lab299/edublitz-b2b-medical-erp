@@ -35,6 +35,7 @@ public class PasswordController {
         }
 
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        user.setMustChangePassword(false);
         // Revoke refresh token so old sessions cannot silently refresh.
         user.setRefreshToken(null);
         userRepository.save(user);

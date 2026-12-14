@@ -70,6 +70,10 @@ export default function App() {
           <RoleRoute role="HOSPITAL"><HospitalDashboard /></RoleRoute>
         } />
 
+        <Route path="driver" element={
+          <RoleRoute role="DRIVER"><DriverDashboard /></RoleRoute>
+        } />
+
         <Route path="products" element={<ProductsPage />} />
         <Route path="inventory" element={<InventoryPage />} />
         <Route path="returns" element={<InventoryReturnsPage />} />

@@ -119,6 +119,19 @@ public class ProductController {
         return ResponseEntity.ok(productService.getInventoryForProduct(id));
     }
 
+    @GetMapping("/inventory")
+    @PreAuthorize("hasAnyRole('ADMIN', 'DISTRIBUTOR')")
+    @Operation(summary = "List inventory batches for the current distributor")
+    public ResponseEntity<List<InventoryItem>> getAllInventory(HttpServletRequest httpRequest) {
+        String token = bearerToken(httpRequest);
+        String role = normalizedRole(jwtService.extractRole(token));
+        String orgId = jwtService.extractOrgId(token);
+        if (!"ADMIN".equals(role) && (orgId == null || orgId.isBlank())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+        return ResponseEntity.ok(productService.getAllInventory(orgId, "ADMIN".equals(role)));
+    }
+
     @GetMapping("/inventory/low-stock")
     @PreAuthorize("hasAnyRole('ADMIN', 'DISTRIBUTOR')")
     @Operation(summary = "Get low-stock items")

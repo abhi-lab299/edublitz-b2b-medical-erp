@@ -348,7 +348,7 @@ public class ProductService {
 
         LocalDate cutoff = LocalDate.now().plusDays(daysAhead);
 
-        return inventoryRepository.findExpiringBefore(cutoff);
+        return inventoryRepository.findExpiringBetween(LocalDate.now(), cutoff);
     }
 
     /**

@@ -163,6 +163,19 @@ public class OrderController {
         );
     }
 
+    @PostMapping("/{id}/driver/claim")
+    @PreAuthorize("hasRole('DISTRIBUTOR')")
+    @Operation(summary = "Claim an approved order for delivery")
+    public ResponseEntity<Order> claimDelivery(
+            @PathVariable String id,
+            HttpServletRequest httpRequest
+    ) {
+        String token = extractToken(httpRequest);
+        assertDistributorAccess(orderService.getOrder(id), httpRequest);
+        return ResponseEntity.ok(orderService.claimDelivery(
+                id, jwtService.extractUserId(token)));
+    }
+
     @PatchMapping("/{id}/dispatch")
     @PreAuthorize("hasAnyRole('DISTRIBUTOR', 'ADMIN')")
     @Operation(summary = "Mark order as dispatched")

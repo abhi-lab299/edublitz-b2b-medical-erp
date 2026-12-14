@@ -2,10 +2,8 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { RotateCcw, ClipboardList } from 'lucide-react'
 import { productsApi } from '../api/products'
-import { useAuthStore } from '../store/authStore'
 
 export default function InventoryReturnsPage() {
-  const user = useAuthStore(s => s.user)
   const client = useQueryClient()
   const [productId, setProductId] = useState('')
   const [inventoryItemId, setInventoryItemId] = useState('')

@@ -48,7 +48,7 @@ public class OrderService {
             String bearerToken) {
 
         List<Order.OrderItem> items =
-                buildOrderItems(request.getItems(), bearerToken);
+                buildOrderItems(request.getItems(), request.getDistributorOrgId(), bearerToken);
 
         BigDecimal subtotal = items.stream()
                 .map(Order.OrderItem::getLineTotal)
@@ -421,6 +421,7 @@ public class OrderService {
 
     private List<Order.OrderItem> buildOrderItems(
             List<CreateOrderRequest.OrderItemRequest> requests,
+            String requestedDistributorOrgId,
             String bearerToken) {
 
         List<Order.OrderItem> items = new ArrayList<>();
@@ -438,6 +439,13 @@ public class OrderService {
                             req.getProductId(),
                             bearerToken
                     );
+
+            String actualDistributorId = String.valueOf(product.get("distributorId"));
+            if (requestedDistributorOrgId == null || requestedDistributorOrgId.isBlank()
+                    || !requestedDistributorOrgId.equals(actualDistributorId)) {
+                throw new BadRequestException(
+                        "All products in an order must belong to the selected distributor");
+            }
 
             BigDecimal unitPrice =
                     productServiceClient.getWholesalePrice(product);

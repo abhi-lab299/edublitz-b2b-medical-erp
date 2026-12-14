@@ -19,6 +19,8 @@ public class InventoryAuditLog {
     private int quantityChange;
     private int quantityBefore;
     private int quantityAfter;
+    private int quantityReservedBefore;
+    private int quantityReservedAfter;
     private String reason;
     private String referenceId;
     private String performedBy;

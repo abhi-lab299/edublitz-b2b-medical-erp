@@ -14,13 +14,32 @@ export default function AnalyticsPage() {
   const isDistributor = role === 'DISTRIBUTOR' || role === 'ADMIN'
   const ordersQuery = useQuery({
     queryKey: ['analytics', 'orders', role],
-    queryFn: () => isDistributor ? ordersApi.getIncoming(0, 100) : ordersApi.getMyOrders(0, 100),
+    queryFn: async () => {
+      const all = []
+      for (let page = 0; page < 1000; page += 1) {
+        const result = isDistributor
+          ? await ordersApi.getIncoming(page, 100)
+          : await ordersApi.getMyOrders(page, 100)
+        all.push(...result.content)
+        if (result.last || result.content.length === 0) break
+      }
+      return { content: all, totalElements: all.length }
+    },
   })
   const productsQuery = useQuery({
     queryKey: ['analytics', 'products'],
-    queryFn: () => productsApi.list({ page: 0, size: 100 }),
+    queryFn: async () => {
+      const all = []
+      for (let page = 0; page < 1000; page += 1) {
+        const result = await productsApi.list({ page, size: 100 })
+        all.push(...result.content)
+        if (result.last || result.content.length === 0) break
+      }
+      return { content: all, totalElements: all.length }
+    },
   })
   const lowStockQuery = useQuery({ queryKey: ['analytics', 'low-stock'], queryFn: productsApi.getLowStock })
+  const expiringQuery = useQuery({ queryKey: ['analytics', 'expiring'], queryFn: () => productsApi.getExpiring(90) })
   const orders = ordersQuery.data?.content ?? []
   const products = productsQuery.data?.content ?? []
   const stats = useMemo(() => {
@@ -47,7 +66,7 @@ export default function AnalyticsPage() {
     }
   }, [orders])
   const loading = ordersQuery.isLoading || productsQuery.isLoading || lowStockQuery.isLoading
-  const error = ordersQuery.isError || productsQuery.isError || lowStockQuery.isError
+  const error = ordersQuery.isError || productsQuery.isError || lowStockQuery.isError || expiringQuery.isError
 
   const exportReport = () => {
     const header = ['Order Number','Status','Buyer','Distributor','Subtotal','GST','Total','Payment Status','Paid','Balance','Created At']
@@ -62,16 +81,32 @@ export default function AnalyticsPage() {
     URL.revokeObjectURL(url)
   }
 
+  const exportInventory = () => {
+    const header = ['Product', 'SKU', 'Batch', 'Expiry Date', 'Available', 'Reserved', 'Status', 'Distributor']
+    const rows = [...(lowStockQuery.data ?? []), ...(expiringQuery.data ?? [])]
+      .filter((item, index, all) => all.findIndex(x => x.id === item.id) === index)
+      .map(item => [item.productName, item.productSku, item.batchNumber, item.expiryDate, item.quantityAvailable, item.quantityReserved, item.status, item.distributorId])
+    const quote = (v: unknown) => '"' + String(v ?? '').replace(/"/g, '""') + '"'
+    const csv = '\\uFEFF' + [header, ...rows].map(row => row.map(quote).join(',')).join('\\r\\n')
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'medfarma-inventory-report.csv'
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
   return <div className="space-y-6">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><h1 className="text-2xl font-bold text-gray-900">Analytics & Reports</h1><p className="mt-1 text-sm text-gray-500">Order, revenue and inventory overview</p></div>
       <div className="flex gap-2">
-        <button onClick={exportReport} disabled={!orders.length} className="btn-secondary inline-flex items-center gap-2 disabled:opacity-40"><Download className="h-4 w-4"/>Export CSV</button>
-        <button onClick={() => { ordersQuery.refetch(); productsQuery.refetch(); lowStockQuery.refetch() }} className="btn-secondary inline-flex items-center gap-2"><RefreshCw className="h-4 w-4"/>Refresh</button>
+        <button onClick={exportReport} disabled={!orders.length} className="btn-secondary inline-flex items-center gap-2 disabled:opacity-40"><Download className="h-4 w-4"/>Orders CSV</button>
+        <button onClick={exportInventory} disabled={!((lowStockQuery.data?.length ?? 0) + (expiringQuery.data?.length ?? 0))} className="btn-secondary inline-flex items-center gap-2 disabled:opacity-40"><Download className="h-4 w-4"/>Inventory CSV</button>
+        <button onClick={() => { ordersQuery.refetch(); productsQuery.refetch(); lowStockQuery.refetch(); expiringQuery.refetch() }} className="btn-secondary inline-flex items-center gap-2"><RefreshCw className="h-4 w-4"/>Refresh</button>
       </div>
     </div>
     {error && <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Some report data could not be loaded. Refresh or check backend service availability.</div>}
-    <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">Report scope: first 100 orders and first 100 products returned by the API. Values are based on the currently signed-in organization's accessible records, not a company-wide accounting ledger.</div>
+    <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">Reports load all pages exposed by the APIs (up to 100,000 records per dataset). Data is limited to the currently signed-in organization's accessible records.</div>
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {[
         { label: 'Orders in report', value: loading ? '…' : ordersQuery.isError ? '—' : ordersQuery.data?.totalElements ?? 0, icon: ShoppingCart },

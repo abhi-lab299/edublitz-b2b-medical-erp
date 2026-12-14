@@ -9,6 +9,7 @@ export interface DriverUser {
   role: 'DRIVER'
   organizationId: string
   active: boolean
+  mustChangePassword?: boolean
 }
 
 export const driversApi = {

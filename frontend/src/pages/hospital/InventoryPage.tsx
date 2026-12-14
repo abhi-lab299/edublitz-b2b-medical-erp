@@ -33,6 +33,11 @@ export default function InventoryPage() {
   const [form, setForm] = useState(initialForm)
   const [successMessage, setSuccessMessage] = useState('')
 
+  const { data: inventory = [], isLoading: loadingInventory, isError: inventoryError } = useQuery({
+    queryKey: ['inventory', 'all'],
+    queryFn: productsApi.getAllInventory,
+  })
+
   const { data: lowStock, isLoading: loadingLow } = useQuery({
     queryKey: ['inventory', 'low-stock'],
     queryFn: productsApi.getLowStock,
@@ -50,6 +55,11 @@ export default function InventoryPage() {
   })
 
   const products = productData?.content ?? []
+  const activeBatches = inventory.filter(item => item.status !== 'EXPIRED' && item.status !== 'QUARANTINED')
+  const healthyBatches = activeBatches.filter(item => item.status === 'IN_STOCK' && item.quantityAvailable - item.quantityReserved > item.reorderLevel)
+  const stockHealth = activeBatches.length ? Math.round((healthyBatches.length / activeBatches.length) * 100) : 0
+  const quarantinedBatches = inventory.filter(item => item.status === 'QUARANTINED').length
+  const expiredBatches = inventory.filter(item => item.status === 'EXPIRED' || (item.expiryDate && new Date(item.expiryDate) < new Date(new Date().toDateString()))).length
   const selectedProduct = products.find(
     product => product.id === form.productId
   )
@@ -324,13 +334,55 @@ export default function InventoryPage() {
             <CheckCircle className="w-8 h-8 text-green-500" />
             <div>
               <p className="text-2xl font-bold text-green-700">
-                {Math.max(0, lowStock?.length === 0 ? 100 : 85)}%
+                {loadingInventory ? '…' : inventoryError ? '—' : `${stockHealth}%`}
               </p>
-              <p className="text-sm text-green-600">Stock Health</p>
+              <p className="text-sm text-green-600">Healthy active batches</p>
+              <p className="text-xs text-gray-500">{healthyBatches.length} of {activeBatches.length} batches</p>
             </div>
           </div>
         </div>
 
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+        <div className="card">
+          <p className="text-sm text-gray-500">Quarantined batches</p>
+          <p className="text-2xl font-bold text-purple-700 mt-1">{loadingInventory ? '…' : quarantinedBatches}</p>
+          <p className="text-xs text-gray-500 mt-1">Excluded from order reservations</p>
+        </div>
+        <div className="card">
+          <p className="text-sm text-gray-500">Expired batches</p>
+          <p className="text-2xl font-bold text-red-700 mt-1">{loadingInventory ? '…' : expiredBatches}</p>
+          <p className="text-xs text-gray-500 mt-1">Not eligible for new reservations</p>
+        </div>
+      </div>
+
+      <div className="card">
+        <h3 className="font-semibold text-gray-900 mb-4">All Inventory Batches</h3>
+        {loadingInventory ? <p className="text-sm text-gray-500">Loading inventory…</p> : inventoryError ? (
+          <p className="text-sm text-red-600">Unable to load inventory batches. Check your role and backend service.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="text-left text-xs text-gray-500 border-b">
+                <th className="py-2">Product</th><th>Batch</th><th>Warehouse</th><th>Available</th><th>Reserved</th><th>Expiry</th><th>Status</th>
+              </tr></thead>
+              <tbody>
+                {inventory.map(item => {
+                  const isExpired = !!item.expiryDate && new Date(item.expiryDate) < new Date(new Date().toDateString())
+                  const displayStatus = isExpired ? 'EXPIRED' : item.status
+                  return <tr key={item.id} className="border-b">
+                    <td className="py-3">{item.productName}</td><td>{item.batchNumber}</td><td>{item.warehouseId}</td>
+                    <td>{item.quantityAvailable - item.quantityReserved}</td><td>{item.quantityReserved}</td>
+                    <td>{item.expiryDate ? format(new Date(item.expiryDate), 'dd MMM yyyy') : '—'}</td>
+                    <td><span className={statusBadge[displayStatus]}>{displayStatus.replace('_', ' ')}</span></td>
+                  </tr>
+                })}
+                {inventory.length === 0 && <tr><td colSpan={7} className="py-8 text-center text-gray-500">No inventory batches recorded.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       <div className="card">

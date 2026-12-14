@@ -42,8 +42,9 @@ public class ProductController {
     @PreAuthorize("hasAnyRole('ADMIN', 'DISTRIBUTOR')")
     @Operation(summary = "Create a new product")
     public ResponseEntity<Product> create(
-            @Valid @RequestBody ProductRequest request) {
-
+            @Valid @RequestBody ProductRequest request,
+            HttpServletRequest httpRequest) {
+        assertDistributorOwns(request.getDistributorId(), httpRequest);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(productService.createProduct(request));
     }
@@ -91,8 +92,14 @@ public class ProductController {
     @PreAuthorize("hasAnyRole('ADMIN', 'DISTRIBUTOR')")
     @Operation(summary = "Add or update stock")
     public ResponseEntity<InventoryItem> addStock(
-            @Valid @RequestBody StockUpdateRequest request) {
-
+            @Valid @RequestBody StockUpdateRequest request,
+            HttpServletRequest httpRequest) {
+        assertDistributorOwns(request.getDistributorId(), httpRequest);
+        Product product = productService.getProductById(request.getProductId());
+        String role = normalizedRole(jwtService.extractRole(bearerToken(httpRequest)));
+        if (!"ADMIN".equals(role) && !request.getDistributorId().equals(product.getDistributorId())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(productService.addStock(request));
     }
@@ -110,18 +117,31 @@ public class ProductController {
     @GetMapping("/inventory/low-stock")
     @PreAuthorize("hasAnyRole('ADMIN', 'DISTRIBUTOR')")
     @Operation(summary = "Get low-stock items")
-    public ResponseEntity<List<InventoryItem>> getLowStock() {
-
-        return ResponseEntity.ok(productService.getLowStockItems());
+    public ResponseEntity<List<InventoryItem>> getLowStock(HttpServletRequest request) {
+        String token = bearerToken(request);
+        String role = normalizedRole(jwtService.extractRole(token));
+        List<InventoryItem> items = productService.getLowStockItems();
+        if ("ADMIN".equals(role)) return ResponseEntity.ok(items);
+        String orgId = jwtService.extractOrgId(token);
+        return ResponseEntity.ok(items.stream()
+                .filter(item -> orgId != null && orgId.equals(item.getDistributorId()))
+                .toList());
     }
 
     @GetMapping("/inventory/expiring")
     @PreAuthorize("hasAnyRole('ADMIN', 'DISTRIBUTOR')")
     @Operation(summary = "Get items expiring within N days")
     public ResponseEntity<List<InventoryItem>> getExpiring(
-            @RequestParam(defaultValue = "30") int days) {
-
-        return ResponseEntity.ok(productService.getExpiringItems(days));
+            @RequestParam(defaultValue = "30") int days,
+            HttpServletRequest request) {
+        String token = bearerToken(request);
+        String role = normalizedRole(jwtService.extractRole(token));
+        List<InventoryItem> items = productService.getExpiringItems(days);
+        if ("ADMIN".equals(role)) return ResponseEntity.ok(items);
+        String orgId = jwtService.extractOrgId(token);
+        return ResponseEntity.ok(items.stream()
+                .filter(item -> orgId != null && orgId.equals(item.getDistributorId()))
+                .toList());
     }
 
 
@@ -159,6 +179,23 @@ public class ProductController {
         String role = jwtService.extractRole(token);
         String orgId = jwtService.extractOrgId(token);
         return ResponseEntity.ok(productService.getInventoryAudit(orgId, "ADMIN".equals(role)));
+    }
+
+    private void assertDistributorOwns(String distributorId, HttpServletRequest request) {
+        String token = bearerToken(request);
+        String role = normalizedRole(jwtService.extractRole(token));
+        if (!"ADMIN".equals(role)) {
+            String orgId = jwtService.extractOrgId(token);
+            if (!"DISTRIBUTOR".equals(role) || orgId == null || !orgId.equals(distributorId)) {
+                throw new org.springframework.web.server.ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
+                        "You can manage products and stock only for your distributor organization");
+            }
+        }
+    }
+
+    private String normalizedRole(String role) {
+        return role == null ? "" : role.replace("ROLE_", "");
     }
 
     private String bearerToken(HttpServletRequest request) {
